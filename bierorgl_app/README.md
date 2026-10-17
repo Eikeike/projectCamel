@@ -20,6 +20,32 @@ flutter build ipa --release --dart-define-from-file=config/secrets.json
 
 Without it the map shows CARTO's "API KEY REQUIRED" tiles.
 
+## iOS release via Xcode
+
+Xcode's Archive reads the keys and the version from `ios/Flutter/Generated.xcconfig`
+(gitignored), not from `pubspec.yaml`. Regenerate it before every archive:
+
+```sh
+flutter build ios --config-only --release --dart-define-from-file=config/secrets.json
+```
+
+This can also auto-migrate `ios/Runner/AppDelegate.swift`, `Info.plist` and
+`AppFrameworkInfo.plist` (UIScene lifecycle). To keep the current setup, undo that:
+
+```sh
+git checkout -- ios/Runner/AppDelegate.swift ios/Runner/Info.plist ios/Flutter/AppFrameworkInfo.plist
+```
+
+Then in Xcode: open `ios/Runner.xcworkspace` → Product → Archive → Distribute App →
+App Store Connect (needed for external/public-link TestFlight testers).
+
+Any later `flutter run` / `flutter build ios` / `flutter pub get` without the flag
+rewrites `Generated.xcconfig` without the keys, so rerun the command above.
+
+An existing archive can be uploaded again without rebuilding: Window → Organizer →
+Archives → select it → Distribute App. Bump the build number (`version: x.y.z+N` in
+`pubspec.yaml`) for each new upload; App Store Connect rejects duplicates.
+
 ## Getting Started
 
 This project is a starting point for a Flutter application.
