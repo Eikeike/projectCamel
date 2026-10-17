@@ -152,6 +152,16 @@ class _AuthGateState extends ConsumerState<AuthGate> {
       final wasAuthed = prev?.isAuthenticated ?? false;
       final isAuthed = next.isAuthenticated;
 
+      final notice = next.notice;
+      if (notice != null && !isAuthed) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted) return;
+          ScaffoldMessenger.of(context)
+              .showSnackBar(SnackBar(content: Text(notice)));
+          ref.read(authControllerProvider.notifier).consumeNotice();
+        });
+      }
+
       if (!wasAuthed && isAuthed) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (!mounted) return;

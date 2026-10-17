@@ -61,15 +61,8 @@ class AutoSyncController {
       await _syncService.sync();
     } on DioException catch (e, s) {
       print("AutoSyncController: sync failed (DioException): $e\n$s");
-
-      final statusCode = e.response?.statusCode;
-      if (statusCode == 401) {
-        // AuthRepository's interceptor already tried refresh
-        // If still 401 ->it called logout() (cleared tokens).
-        // tell Riverpod "auth state changed" by invalidating the provider.
-        //_ref.invalidate(authControllerProvider);
-        await _ref.read(authControllerProvider.notifier).logout();
-      }
+      // Session teardown on a rejected refresh is handled centrally in
+      // AuthRepository; network failures must not log the user out.
     } catch (e, s) {
       print("AutoSyncController: sync failed (unexpected): $e\n$s");
     } finally {

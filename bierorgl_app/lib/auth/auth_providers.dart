@@ -8,10 +8,15 @@ class AuthState {
   final String? userId;
   final String? errorMessage;
 
+  /// One-shot informational message (e.g. "session expired"), shown once by
+  /// AuthGate and then consumed.
+  final String? notice;
+
   const AuthState({
     this.isLoading = false,
     this.userId,
     this.errorMessage,
+    this.notice,
   });
 
   bool get isAuthenticated => userId != null;
@@ -22,18 +27,27 @@ class AuthState {
     bool? isLoading,
     Object? userId = _unset,
     Object? errorMessage = _unset,
+    Object? notice = _unset,
   }) {
     return AuthState(
       isLoading: isLoading ?? this.isLoading,
       userId: userId == _unset ? this.userId : userId as String?,
       errorMessage:
           errorMessage == _unset ? this.errorMessage : errorMessage as String?,
+      notice: notice == _unset ? this.notice : notice as String?,
     );
   }
 }
 
+const sessionExpiredMessage =
+    'Deine Sitzung ist abgelaufen – bitte melde dich erneut an.';
+
 final authRepositoryProvider = Provider<AuthRepository>((ref) {
-  return AuthRepository();
+  return AuthRepository(
+    // Tokens are already cleared by the repository when this fires.
+    onSessionExpired: () =>
+        ref.read(authControllerProvider.notifier).handleSessionExpired(),
+  );
 });
 
 class AuthController extends Notifier<AuthState> {
@@ -47,14 +61,24 @@ class AuthController extends Notifier<AuthState> {
 
   Future<void> _loadInitialAuthState() async {
     try {
-      final userId = await _authRepository.getStoredUserIdAllowingExpired();
+      var userId = await _authRepository.getStoredUserIdAllowingExpired();
+      String? notice;
+
+      if (userId != null && await _authRepository.isStoredRefreshTokenExpired()) {
+        // Refresh token is dead: skip the home screen and the failing sync.
+        await _authRepository.logout();
+        userId = null;
+        notice = sessionExpiredMessage;
+      }
 
       if (!ref.mounted) return;
       state = state.copyWith(
         isLoading: false,
         userId: userId, // null => not logged in
         errorMessage: null,
+        notice: notice,
       );
+      if (userId == null) return;
       ref.read(autoSyncControllerProvider).triggerSync();
     } catch (e) {
       if (!ref.mounted) return;
@@ -86,7 +110,25 @@ class AuthController extends Notifier<AuthState> {
       userId: null,
       errorMessage: null,
       isLoading: false,
+      notice: null,
     );
+  }
+
+  /// Called by the repository after a rejected refresh (tokens already
+  /// cleared). Unlike [logout] this tells the user why.
+  void handleSessionExpired() {
+    if (!ref.mounted) return;
+    state = state.copyWith(
+      userId: null,
+      errorMessage: null,
+      isLoading: false,
+      notice: sessionExpiredMessage,
+    );
+  }
+
+  void consumeNotice() {
+    if (!ref.mounted || state.notice == null) return;
+    state = state.copyWith(notice: null);
   }
 
   Future<void> register({

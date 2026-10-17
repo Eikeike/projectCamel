@@ -1,23 +1,42 @@
 import 'dart:async';
 import 'package:dio/dio.dart';
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:jwt_decoder/jwt_decoder.dart';
 import 'package:project_camel/auth/token_storage.dart';
 import 'package:project_camel/core/constants.dart';
 import 'package:project_camel/services/auto_sync_controller.dart';
 
+/// Outcome of a token refresh attempt.
+enum RefreshResult {
+  success,
+
+  /// Refresh endpoint unreachable, timed out, or answered with a transient
+  /// error (5xx etc.). The stored tokens may still be valid -> never log out.
+  networkError,
+
+  /// Refresh endpoint answered 401/400: the refresh token is invalid,
+  /// expired or blacklisted. The session is genuinely over.
+  rejected,
+}
+
 class AuthRepository {
   final Dio _dio;
   final Dio _authDio;
   final TokenStorage _storage;
-  //final FlutterSecureStorage _storage = const FlutterSecureStorage();
 
-  Completer<bool>? _refreshCompleter;
+  /// Called once (per rejected refresh) after the stored tokens were cleared.
+  final void Function()? onSessionExpired;
 
-  AuthRepository()
-      : _storage = createTokenStorage(),
-        _dio = Dio(BaseOptions(baseUrl: AppConstants.apiBaseUrl)),
-        _authDio = Dio(BaseOptions(baseUrl: AppConstants.apiBaseUrl)) {
+  Completer<RefreshResult>? _refreshCompleter;
+
+  AuthRepository({
+    this.onSessionExpired,
+    TokenStorage? storage,
+    Dio? dio,
+    Dio? authDio,
+  })  : _storage = storage ?? createTokenStorage(),
+        _dio = dio ?? Dio(BaseOptions(baseUrl: AppConstants.apiBaseUrl)),
+        _authDio =
+            authDio ?? Dio(BaseOptions(baseUrl: AppConstants.apiBaseUrl)) {
     _dio.interceptors.add(
       InterceptorsWrapper(
         onRequest: (options, handler) async {
@@ -41,9 +60,19 @@ class AuthRepository {
             return handler.next(error);
           }
 
-          final refreshed = await _refreshSingleFlight();
+          final refreshResult = await _refreshSingleFlight();
 
-          if (refreshed) {
+          if (refreshResult == RefreshResult.networkError) {
+            // Session may still be valid: report a transient network failure
+            // instead of the 401, so callers never mistake it for "logged out".
+            return handler.next(DioException(
+              requestOptions: error.requestOptions,
+              type: DioExceptionType.connectionError,
+              error: 'Token refresh failed (network); session kept',
+            ));
+          }
+
+          if (refreshResult == RefreshResult.success) {
             final newAccessToken = await _storage.read('access_token');
 
             final requestOptions = error.requestOptions;
@@ -68,23 +97,28 @@ class AuthRepository {
     );
   }
 
-  Future<bool> _refreshSingleFlight() async {
+  Future<RefreshResult> _refreshSingleFlight() async {
     if (_refreshCompleter != null) {
       return _refreshCompleter!.future;
     }
 
-    _refreshCompleter = Completer<bool>();
+    final completer = _refreshCompleter = Completer<RefreshResult>();
 
+    var result = RefreshResult.networkError;
     try {
-      final ok = await _tryRefreshToken();
-      _refreshCompleter!.complete(ok);
-      return ok;
+      result = await _tryRefreshToken();
+      if (result == RefreshResult.rejected) {
+        // Single place where a dead session is torn down (once per flight).
+        await logout();
+        onSessionExpired?.call();
+      }
     } catch (_) {
-      _refreshCompleter!.complete(false);
-      return false;
+      result = RefreshResult.networkError;
     } finally {
       _refreshCompleter = null;
+      completer.complete(result);
     }
+    return result;
   }
 
   bool _looksLikeNetworkError(DioException e) {
@@ -94,11 +128,12 @@ class AuthRepository {
         e.type == DioExceptionType.receiveTimeout;
   }
 
-  Future<bool> _tryRefreshToken() async {
+  Future<RefreshResult> _tryRefreshToken() async {
     print('AUTH: trying refresh...');
 
     final refreshToken = await _storage.read('refresh_token');
-    if (refreshToken == null) return false;
+    // Nothing to refresh with: the session cannot be recovered.
+    if (refreshToken == null) return RefreshResult.rejected;
 
     try {
       final response = await _authDio.post(
@@ -113,7 +148,7 @@ class AuthRepository {
       final newAccessToken = response.data['access'] as String?;
       final newRefreshToken = response.data['refresh'] as String?; // rotation
 
-      if (newAccessToken == null) return false;
+      if (newAccessToken == null) return RefreshResult.networkError;
 
       await _storage.write('access_token', newAccessToken);
       if (newRefreshToken != null && newRefreshToken.isNotEmpty) {
@@ -121,22 +156,18 @@ class AuthRepository {
       }
       print('AUTH: refresh success. ');
 
-      return true;
+      return RefreshResult.success;
     } on DioException catch (e) {
       print('AUTH: refresh failed: $e');
-      if (_looksLikeNetworkError(e)) {
-        return false;
-      }
+      if (_looksLikeNetworkError(e)) return RefreshResult.networkError;
 
       final status = e.response?.statusCode;
-      if (status == 401 || status == 403) {
-        // optional: await logout();
-        return false;
-      }
+      if (status == 401 || status == 400) return RefreshResult.rejected;
 
-      return false;
+      // 5xx, 403 from a proxy, etc.: not proof that the token is dead.
+      return RefreshResult.networkError;
     } catch (_) {
-      return false;
+      return RefreshResult.networkError;
     }
   }
 
@@ -210,7 +241,7 @@ class AuthRepository {
 
     if (!JwtDecoder.isExpired(token)) return token;
     final refreshed = await _refreshSingleFlight();
-    if (!refreshed) return null;
+    if (refreshed != RefreshResult.success) return null;
 
     return await _storage.read('access_token');
   }
@@ -246,6 +277,19 @@ class AuthRepository {
 
   Future<Response> delete(String path, {dynamic data}) {
     return _dio.delete(path, data: data);
+  }
+
+  /// True if the stored refresh token is present, decodable and its `exp`
+  /// has passed, i.e. the session can no longer be refreshed. Undecodable
+  /// tokens are not reported as expired (the server decides on first use).
+  Future<bool> isStoredRefreshTokenExpired() async {
+    try {
+      final token = await _storage.read('refresh_token');
+      if (token == null) return false;
+      return JwtDecoder.isExpired(token);
+    } catch (_) {
+      return false;
+    }
   }
 
   Future<String?> getStoredUserIdAllowingExpired() async {

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:project_camel/core/constants.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
@@ -376,9 +377,7 @@ class _EventEditScreenState extends ConsumerState<EventEditScreen> {
     final center = _selectedLocation ?? const LatLng(51.1657, 10.4515);
     final isDarkMode = theme.brightness == Brightness.dark;
 
-    final mapUrl = isDarkMode
-        ? 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}.png'
-        : 'https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}.png';
+    final mapUrl = AppConstants.mapTileUrl(dark: isDarkMode);
 
     return Column(
       children: [

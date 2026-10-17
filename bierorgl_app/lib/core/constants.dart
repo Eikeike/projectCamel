@@ -9,6 +9,14 @@ class AppConstants {
   static const String passwordResetPath = '/api/auth/password/reset/';
   static const String privacyURL =
       'https://github.com/Eikeike/projectCamel/blob/main/PRIVACY.md';
+  // CARTO basemap tiles require an API key. Injected at build time from the
+  // gitignored config/secrets.json via --dart-define-from-file (see README).
+  static const cartoApiKey = String.fromEnvironment('CARTO_API_KEY');
+
+  static String mapTileUrl({required bool dark}) =>
+      'https://basemaps.cartocdn.com/rastertiles/${dark ? 'dark_all' : 'light_all'}'
+      '/{z}/{x}/{y}.png?key=$cartoApiKey';
+
   static const bleDeviceId = 'ABC-123';
   static const autoSyncDebounceIntervalSeconds = 7;
 

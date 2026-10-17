@@ -2,6 +2,24 @@
 
 An App for excessive funnel-drinking
 
+## Secrets / API keys
+
+API keys are not in the repo. Copy the example and fill in the real values:
+
+```sh
+cp config/secrets.example.json config/secrets.json
+```
+
+Then pass the file to every `flutter run` / `flutter build` (Android and iOS):
+
+```sh
+flutter run --dart-define-from-file=config/secrets.json
+flutter build apk --release --dart-define-from-file=config/secrets.json
+flutter build ipa --release --dart-define-from-file=config/secrets.json
+```
+
+Without it the map shows CARTO's "API KEY REQUIRED" tiles.
+
 ## Getting Started
 
 This project is a starting point for a Flutter application.

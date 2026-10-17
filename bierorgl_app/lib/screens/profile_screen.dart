@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:project_camel/core/constants.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:flutter_map_marker_cluster/flutter_map_marker_cluster.dart'; // NEU
@@ -297,9 +298,7 @@ class _LocationsCard extends StatelessWidget {
 
     // --- ÄNDERUNG: Wähle die URL basierend auf dem Theme ---
     // CartoDB Positron (Hell) vs. CartoDB Dark Matter (Dunkel)
-    final mapUrl = isDarkMode
-        ? 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}.png'
-        : 'https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}.png';
+    final mapUrl = AppConstants.mapTileUrl(dark: isDarkMode);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,

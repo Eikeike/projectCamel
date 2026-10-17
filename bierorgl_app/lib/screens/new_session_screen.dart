@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
+import 'package:project_camel/core/constants.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -491,9 +492,7 @@ class _SessionScreenState extends ConsumerState<SessionScreen> {
     final isDarkMode = theme.brightness == Brightness.dark;
 
     // CartoDB URLs (Hell vs. Dunkel)
-    final mapUrl = isDarkMode
-        ? 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}.png'
-        : 'https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}.png';
+    final mapUrl = AppConstants.mapTileUrl(dark: isDarkMode);
 
     return Column(
       children: [
