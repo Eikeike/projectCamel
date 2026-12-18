@@ -19,9 +19,6 @@ class TrichternScreen extends ConsumerStatefulWidget {
 }
 
 class _TrichternScreenState extends ConsumerState<TrichternScreen> {
-  // TEST ONLY: forces the subtle status row to remain visible while connected.
-  static const bool _forceShowFirmwareStatusRowForTesting = true;
-
   bool _firmwareStatusDismissed = false;
   String? _firmwareCheckKey;
 
@@ -134,7 +131,10 @@ class _TrichternScreenState extends ConsumerState<TrichternScreen> {
             next.status != TrichterConnectionStatus.connected) {
           _firmwareStatusDismissed = false;
           _firmwareCheckKey = null;
-          ref.read(firmwareUpdateProvider.notifier).reset();
+          final firmwareState = ref.read(firmwareUpdateProvider);
+          if (!firmwareState.isUpdating && !firmwareState.isSuccess) {
+            ref.read(firmwareUpdateProvider.notifier).reset();
+          }
         }
 
         if (next.status == TrichterConnectionStatus.connected &&
@@ -142,6 +142,9 @@ class _TrichternScreenState extends ConsumerState<TrichternScreen> {
                 previousDeviceId != nextDeviceId)) {
           _firmwareStatusDismissed = false;
           _firmwareCheckKey = null;
+          if (ref.read(firmwareUpdateProvider).isSuccess) {
+            ref.read(firmwareUpdateProvider.notifier).reset();
+          }
           _checkFirmwareAfterConnection();
         }
 
@@ -257,7 +260,6 @@ class _TrichternScreenState extends ConsumerState<TrichternScreen> {
             const BluetoothSettingsTile(),
 
             _FirmwareStatusRow(
-              forceVisibleForTesting: _forceShowFirmwareStatusRowForTesting,
               dismissed: _firmwareStatusDismissed,
               onClose: () {
                 setState(() {
@@ -285,12 +287,10 @@ class _TrichternScreenState extends ConsumerState<TrichternScreen> {
 
 class _FirmwareStatusRow extends ConsumerWidget {
   const _FirmwareStatusRow({
-    required this.forceVisibleForTesting,
     required this.dismissed,
     required this.onClose,
   });
 
-  final bool forceVisibleForTesting;
   final bool dismissed;
   final VoidCallback onClose;
 
@@ -299,7 +299,15 @@ class _FirmwareStatusRow extends ConsumerWidget {
     final connection = ref.watch(trichterConnectionProvider);
     final firmware = ref.watch(firmwareUpdateProvider);
 
-    if (dismissed || connection.status != TrichterConnectionStatus.connected) {
+    if (dismissed) {
+      return const SizedBox.shrink();
+    }
+
+    if (firmware.isSuccess) {
+      return _buildSuccessMessage(context, onClose);
+    }
+
+    if (connection.status != TrichterConnectionStatus.connected) {
       return const SizedBox.shrink();
     }
 
@@ -307,9 +315,7 @@ class _FirmwareStatusRow extends ConsumerWidget {
     final hasMatchingAvailableUpdate = firmwareInfo != null &&
         firmwareInfo.currentVersion == connection.firmwareVersion &&
         firmwareInfo.isUpdateAvailable;
-    final shouldShow = forceVisibleForTesting || hasMatchingAvailableUpdate;
-
-    if (!shouldShow) return const SizedBox.shrink();
+    if (!hasMatchingAvailableUpdate) return const SizedBox.shrink();
 
     final scheme = Theme.of(context).colorScheme;
 
@@ -373,6 +379,64 @@ class _FirmwareStatusRow extends ConsumerWidget {
                 constraints: const BoxConstraints.tightFor(
                   width: 40,
                   height: 40,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildSuccessMessage(BuildContext context, VoidCallback onClose) {
+    final scheme = Theme.of(context).colorScheme;
+
+    return Padding(
+      padding: const EdgeInsets.only(left: 20, right: 20, top: 8),
+      child: Material(
+        color: scheme.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(12),
+        clipBehavior: Clip.antiAlias,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          child: Row(
+            children: [
+              const Icon(Icons.check_circle, color: Colors.green),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      'Firmware-Update erfolgreich',
+                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                            fontWeight: FontWeight.w600,
+                          ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      'Verbinde dich erneut und leg direkt los!',
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                            color: scheme.onSurfaceVariant,
+                          ),
+                    ),
+                  ],
+                ),
+              ),
+              IconButton(
+                onPressed: onClose,
+                icon: Icon(
+                  Icons.close,
+                  size: 18,
+                  color: scheme.onSurfaceVariant,
+                ),
+                tooltip: 'Ausblenden',
+                visualDensity: VisualDensity.compact,
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints.tightFor(
+                  width: 36,
+                  height: 36,
                 ),
               ),
             ],

@@ -49,15 +49,6 @@ class _FirmwareUpdateSectionState extends ConsumerState<FirmwareUpdateSection> {
     ref.read(firmwareUpdateProvider.notifier).reset();
   }
 
-  void _handleSuccessTap() {
-    // Navigate to your desired screen here
-    // Example: Navigator.of(context).pushNamed('/connection');
-    // Or using go_router: context.go('/connection');
-
-    // For now, just reset the state to allow checking for updates again
-    ref.read(firmwareUpdateProvider.notifier).reset();
-  }
-
   @override
   Widget build(BuildContext context) {
     final connectionState = ref.watch(trichterConnectionProvider);
@@ -251,55 +242,14 @@ class _FirmwareUpdateSectionState extends ConsumerState<FirmwareUpdateSection> {
 
                 // 4. Success State - NEW DESIGN
                 if (firmwareState.isSuccess)
-                  InkWell(
-                    onTap: _handleSuccessTap,
-                    borderRadius: BorderRadius.circular(16),
-                    child: Padding(
-                      padding: const EdgeInsets.all(24.0),
-                      child: Column(
-                        children: [
-                          const Icon(
-                            Icons.check_circle,
-                            color: Colors.green,
-                            size: 64,
-                          ),
-                          const SizedBox(height: 16),
-                          Text(
-                            'Neuste Software eingetrichtert!',
-                            style: TextStyle(
-                              fontSize: 18,
-                              fontWeight: FontWeight.bold,
-                              color: Theme.of(context).colorScheme.onSurface,
-                            ),
-                            textAlign: TextAlign.center,
-                          ),
-                          const SizedBox(height: 8),
-                          Text(
-                            'Verbinde dich neu und leg sofort los',
-                            style: TextStyle(
-                              fontSize: 14,
-                              color: Theme.of(context)
-                                  .colorScheme
-                                  .onSurfaceVariant,
-                            ),
-                            textAlign: TextAlign.center,
-                          ),
-                          const SizedBox(height: 16),
-                          Icon(
-                            Icons.touch_app,
-                            color: Theme.of(context).colorScheme.primary,
-                            size: 24,
-                          ),
-                          Text(
-                            'Tippe hier',
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: Theme.of(context).colorScheme.primary,
-                              fontStyle: FontStyle.italic,
-                            ),
-                          ),
-                        ],
-                      ),
+                  const ListTile(
+                    leading: Icon(
+                      Icons.check_circle,
+                      color: Colors.green,
+                    ),
+                    title: Text('Firmware-Update erfolgreich'),
+                    subtitle: Text(
+                      'Verbinde dich erneut und leg direkt los!',
                     ),
                   ),
 
