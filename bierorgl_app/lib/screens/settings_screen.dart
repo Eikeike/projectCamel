@@ -8,9 +8,15 @@ import '../theme/theme_provider.dart';
 import '../widgets/software_update_section.dart';
 // Importiere den neuen Provider hier (Pfad ggf. anpassen):
 import '../services/secret_settings_provider.dart';
+import '../services/debug_mode_provider.dart';
 
 class SettingsScreen extends ConsumerStatefulWidget {
-  const SettingsScreen({super.key});
+  const SettingsScreen({
+    super.key,
+    this.highlightFirmwareUpdate = false,
+  });
+
+  final bool highlightFirmwareUpdate;
 
   @override
   ConsumerState<SettingsScreen> createState() => _SettingsScreenState();
@@ -81,6 +87,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
 
     // --- NEU: HIER DEN STATUS WATCHEN ---
     final bool isSecretMenuVisible = ref.watch(secretSettingsProvider);
+    final bool isDebugModeEnabled = ref.watch(debugModeProvider);
 
     // Prüfen für Vorschau: Ist es dunkel?
     final bool isPreviewDark = useSystem
@@ -236,7 +243,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             // ================================================================
             // 2.5. FIRMWARE (Only shown when device is connected)
             // ================================================================
-            const FirmwareUpdateSection(),
+            FirmwareUpdateSection(
+              highlightOnAppear: widget.highlightFirmwareUpdate,
+            ),
 
             // ================================================================
             // 3. GEHEIME OPTIONEN (EASTER EGG)
@@ -331,6 +340,28 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                               const SnackBar(content: Text("O'zapft is! 🍻")));
                         }
                       },
+                    ),
+
+                    Divider(
+                        height: 1,
+                        indent: 16,
+                        endIndent: 16,
+                        color: Theme.of(context)
+                            .colorScheme
+                            .onPrimaryContainer
+                            .withOpacity(0.2)),
+
+                    SwitchListTile(
+                      title: const Text('Debug-Modus'),
+                      subtitle: const Text(
+                          'Zeigt Messwerte an, ohne eine Session zu speichern.'),
+                      activeThumbColor: Theme.of(context).colorScheme.primary,
+                      secondary: Icon(Icons.bug_report_outlined,
+                          color: Theme.of(context).colorScheme.primary),
+                      value: isDebugModeEnabled,
+                      onChanged: (enabled) => ref
+                          .read(debugModeProvider.notifier)
+                          .setEnabled(enabled),
                     ),
                   ],
                 ),

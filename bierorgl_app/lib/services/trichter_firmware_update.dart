@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
-import 'package:flutter/material.dart' hide Image; 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
 
@@ -35,7 +34,7 @@ class FirmwareUpdateState {
   final String? error;
   final bool isUpdating;
   final bool isSuccess;
-  final double? updateProgress; 
+  final double? updateProgress;
   final String? updateStatus;
 
   FirmwareUpdateState({
@@ -112,7 +111,8 @@ class FirmwareUpdateService {
   }
 
   Future<Uint8List> downloadFirmware(String version) async {
-    final assetUrl = 'https://github.com/$owner/$repo/releases/download/$prefix$version/zephyr.signed.bin';
+    final assetUrl =
+        'https://github.com/$owner/$repo/releases/download/$prefix$version/zephyr.signed.bin';
     final response = await http.get(Uri.parse(assetUrl));
     if (response.statusCode == 200) {
       return response.bodyBytes;
@@ -149,6 +149,9 @@ final firmwareUpdateServiceProvider = Provider<FirmwareUpdateService>((ref) {
 class FirmwareUpdateNotifier extends Notifier<FirmwareUpdateState> {
   // Use the prefix to specify the library's UpdateManager
   mcumgr.FirmwareUpdateManager? _updateManager;
+  String? _lastCheckKey;
+  Future<void>? _activeCheck;
+  int _checkGeneration = 0;
 
   @override
   FirmwareUpdateState build() {
@@ -168,17 +171,40 @@ class FirmwareUpdateNotifier extends Notifier<FirmwareUpdateState> {
   }
 
   Future<void> checkForUpdates(String currentVersion) async {
+    final checkKey = currentVersion;
+    if (_lastCheckKey == checkKey &&
+        state.firmwareInfo?.currentVersion == currentVersion &&
+        !state.isLoading) {
+      return;
+    }
+    if (_activeCheck != null) {
+      await _activeCheck;
+      return;
+    }
+
     state = state.copyWith(isLoading: true, error: null);
+    final generation = ++_checkGeneration;
+    _activeCheck = _performUpdateCheck(checkKey, generation);
+    await _activeCheck;
+    _activeCheck = null;
+  }
+
+  Future<void> _performUpdateCheck(
+      String currentVersion, int generation) async {
     try {
       final service = ref.read(firmwareUpdateServiceProvider);
       final latestVersion = await service.getLatestFirmwareVersion();
+      if (generation != _checkGeneration) return;
 
       if (latestVersion == null) {
-        state = state.copyWith(isLoading: false, error: 'No GitHub version found');
+        state =
+            state.copyWith(isLoading: false, error: 'No GitHub version found');
         return;
       }
 
-      final isUpdateAvailable = service.isNewerVersion(currentVersion, latestVersion);
+      final isUpdateAvailable =
+          service.isNewerVersion(currentVersion, latestVersion);
+      _lastCheckKey = currentVersion;
 
       state = state.copyWith(
         isLoading: false,
@@ -189,6 +215,7 @@ class FirmwareUpdateNotifier extends Notifier<FirmwareUpdateState> {
         ),
       );
     } catch (e) {
+      if (generation != _checkGeneration) return;
       state = state.copyWith(isLoading: false, error: e.toString());
     }
   }
@@ -223,12 +250,11 @@ class FirmwareUpdateNotifier extends Notifier<FirmwareUpdateState> {
       _updateManager!.updateStateStream?.listen((event) {
         if (event == mcumgr.FirmwareUpgradeState.success) {
           _finishUpdate();
-        } else if (event == mcumgr.FirmwareUpgradeState.confirm)
-        {
+        } else if (event == mcumgr.FirmwareUpgradeState.confirm) {
           state = state.copyWith(updateStatus: 'Update wird installiert...');
-        } else
-        {
-          state = state.copyWith(updateStatus: event.toString().split('.').last);
+        } else {
+          state =
+              state.copyWith(updateStatus: event.toString().split('.').last);
         }
       }, onError: (e) {
         state = state.copyWith(isUpdating: false, error: 'Update Error: $e');
@@ -237,18 +263,20 @@ class FirmwareUpdateNotifier extends Notifier<FirmwareUpdateState> {
 
       // Listen to Progress
       _updateManager!.progressStream.listen((event) {
-        final progress = event.bytesSent.toDouble() / event.imageSize.toDouble();
+        final progress =
+            event.bytesSent.toDouble() / event.imageSize.toDouble();
         state = state.copyWith(
           updateProgress: progress,
-          updateStatus: 'Uploading: ${(event.bytesSent/1000).toStringAsFixed(2)} / ${(event.imageSize/1000).toStringAsFixed(2)} kB',
+          updateStatus:
+              'Uploading: ${(event.bytesSent / 1000).toStringAsFixed(2)} / ${(event.imageSize / 1000).toStringAsFixed(2)} kB',
         );
       });
 
       _updateManager!.logger.logMessageStream
-        .where((log) => log.level.rawValue > 0) // filter out debug messages
-        .listen((log) {
-      print(log.message);
-    });
+          .where((log) => log.level.rawValue > 0) // filter out debug messages
+          .listen((log) {
+        print(log.message);
+      });
 
       final configuration = const mcumgr.FirmwareUpgradeConfiguration(
         estimatedSwapTime: Duration(seconds: 10),
@@ -259,8 +287,8 @@ class FirmwareUpdateNotifier extends Notifier<FirmwareUpdateState> {
       );
 
       // Start the update
-      await _updateManager!.updateWithImageData(imageData: firmwareData, configuration: configuration);
-
+      await _updateManager!.updateWithImageData(
+          imageData: firmwareData, configuration: configuration);
     } catch (e) {
       state = state.copyWith(isUpdating: false, error: 'Exception: $e');
       _killManager();
@@ -279,6 +307,9 @@ class FirmwareUpdateNotifier extends Notifier<FirmwareUpdateState> {
 
   void reset() {
     _killManager();
+    _lastCheckKey = null;
+    _activeCheck = null;
+    _checkGeneration++;
     state = FirmwareUpdateState();
   }
 
@@ -293,4 +324,3 @@ final firmwareUpdateProvider =
     NotifierProvider<FirmwareUpdateNotifier, FirmwareUpdateState>(() {
   return FirmwareUpdateNotifier();
 });
-

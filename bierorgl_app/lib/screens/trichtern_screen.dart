@@ -3,7 +3,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../services/trichter_connection_service.dart';
 import '../services/trichter_data_handler.dart';
+import '../services/trichter_firmware_update.dart';
+import '../services/debug_mode_provider.dart';
+import '../models/debug_measurement.dart';
+import 'debug_measurement_screen.dart';
 import 'new_session_screen.dart';
+import 'settings_screen.dart';
 import '../widgets/bluetooth_settings_tile.dart';
 
 class TrichternScreen extends ConsumerStatefulWidget {
@@ -14,6 +19,12 @@ class TrichternScreen extends ConsumerStatefulWidget {
 }
 
 class _TrichternScreenState extends ConsumerState<TrichternScreen> {
+  // TEST ONLY: forces the subtle status row to remain visible while connected.
+  static const bool _forceShowFirmwareStatusRowForTesting = true;
+
+  bool _firmwareStatusDismissed = false;
+  String? _firmwareCheckKey;
+
   // ===========================================================================
   // 1. LIFECYCLE & LOGIC
   // ===========================================================================
@@ -24,6 +35,28 @@ class _TrichternScreenState extends ConsumerState<TrichternScreen> {
     // Initialer State-Refresh nur einmal beim Laden, nicht via Polling im Build
     WidgetsBinding.instance.addPostFrameCallback((_) {
       ref.read(trichterConnectionProvider.notifier).queryCurrentDeviceState();
+      _checkFirmwareAfterConnection();
+    });
+  }
+
+  void _checkFirmwareAfterConnection() {
+    final connection = ref.read(trichterConnectionProvider);
+    if (connection.status != TrichterConnectionStatus.connected ||
+        connection.connectedDevice == null ||
+        connection.firmwareVersion == null) {
+      return;
+    }
+
+    final deviceId = connection.connectedDevice!.remoteId.toString();
+    final checkKey = '$deviceId:${connection.firmwareVersion}';
+    if (_firmwareCheckKey == checkKey) return;
+
+    _firmwareCheckKey = checkKey;
+    Future.microtask(() {
+      if (!mounted) return;
+      ref
+          .read(firmwareUpdateProvider.notifier)
+          .checkForUpdates(connection.firmwareVersion!);
     });
   }
 
@@ -43,15 +76,27 @@ class _TrichternScreenState extends ConsumerState<TrichternScreen> {
       debugPrint(
           "Dauer: ${next.lastDurationMS}ms | Ticks: ${next.msValues.length}");
 
+      final bool debugModeEnabled = ref.read(debugModeProvider);
+      final Widget measurementScreen = debugModeEnabled
+          ? DebugMeasurementScreen(
+              measurement: DebugMeasurement(
+                temperatureMilliC: next.temperatureMilliC,
+                rawTicks: next.rawTicks,
+                durationMS: next.lastDurationMS,
+                volumeCalibrationFactor: next.volumeCalibrationFactor,
+              ),
+            )
+          : SessionScreen(
+              durationMS: next.lastDurationMS,
+              allValues: next.msValues,
+              calibrationFactor: next.volumeCalibrationFactor?.toDouble(),
+              calculatedVolumeML: calculatedVolumeML,
+            );
+
       Navigator.push(
         context,
         MaterialPageRoute(
-          builder: (context) => SessionScreen(
-            durationMS: next.lastDurationMS,
-            allValues: next.msValues,
-            calibrationFactor: next.volumeCalibrationFactor?.toDouble(),
-            calculatedVolumeML: calculatedVolumeML,
-          ),
+          builder: (context) => measurementScreen,
         ),
       ).then((_) => _onReturnFromSession());
     }
@@ -79,82 +124,101 @@ class _TrichternScreenState extends ConsumerState<TrichternScreen> {
 
   @override
   Widget build(BuildContext context) {
+    ref.listen<TrichterConnectionState>(
+      trichterConnectionProvider,
+      (previous, next) {
+        final previousDeviceId = previous?.connectedDevice?.remoteId.toString();
+        final nextDeviceId = next.connectedDevice?.remoteId.toString();
 
-    ref.listen<TrichterConnectionState>(trichterConnectionProvider, (previous, next) {
-      // 1. Handle Success (using the trigger flag from the service)
-      if (next.calibrationSuccessTrigger) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Kalibrierung erfolgreich!'),
-            backgroundColor: Colors.green,
-            duration: Duration(seconds: 2),
-          ),
-        );
-      }
+        if (previous?.status == TrichterConnectionStatus.connected &&
+            next.status != TrichterConnectionStatus.connected) {
+          _firmwareStatusDismissed = false;
+          _firmwareCheckKey = null;
+          ref.read(firmwareUpdateProvider.notifier).reset();
+        }
 
-    if (previous?.deviceStatus == TrichterDeviceStatus.calibrating && 
-        !next.calibrationSuccessTrigger) {
-      
-      // We use a local variable to make the code cleaner and avoid context issues
-      final messenger = ScaffoldMessenger.of(context);
-      final ColorScheme colorScheme = Theme.of(context).colorScheme;
+        if (next.status == TrichterConnectionStatus.connected &&
+            (previous?.status != TrichterConnectionStatus.connected ||
+                previousDeviceId != nextDeviceId)) {
+          _firmwareStatusDismissed = false;
+          _firmwareCheckKey = null;
+          _checkFirmwareAfterConnection();
+        }
 
-      messenger.showSnackBar(
-        SnackBar(
-          behavior: SnackBarBehavior.floating,
-          duration: const Duration(seconds: 8), // Longer duration for reading
-          backgroundColor: colorScheme.error,
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'Kalibrierung fehlgeschlagen!',
-                style: TextStyle(
-                  fontWeight: FontWeight.bold, 
-                  fontSize: 16,
-                  color: colorScheme.onError, // Ensure high contrast
-                ),
+        // 1. Handle Success (using the trigger flag from the service)
+        if (next.calibrationSuccessTrigger) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Kalibrierung erfolgreich!'),
+              backgroundColor: Colors.green,
+              duration: Duration(seconds: 2),
+            ),
+          );
+        }
+
+        if (previous?.deviceStatus == TrichterDeviceStatus.calibrating &&
+            !next.calibrationSuccessTrigger) {
+          // We use a local variable to make the code cleaner and avoid context issues
+          final messenger = ScaffoldMessenger.of(context);
+          final ColorScheme colorScheme = Theme.of(context).colorScheme;
+
+          messenger.showSnackBar(
+            SnackBar(
+              behavior: SnackBarBehavior.floating,
+              duration:
+                  const Duration(seconds: 8), // Longer duration for reading
+              backgroundColor: colorScheme.error,
+              content: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Kalibrierung fehlgeschlagen!',
+                      style: TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 16,
+                        color: colorScheme.onError, // Ensure high contrast
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    Text(
+                      'Für eine erfolgreiche Kalibrierung:',
+                      softWrap: false, // Disables line breaking
+                      overflow: TextOverflow.visible,
+                      style: TextStyle(color: colorScheme.onError),
+                    ),
+                    const SizedBox(height: 6),
+                    // Using a simple bullet point list
+                    Text(
+                      '• Starte den Vorgang erneut',
+                      softWrap: false, // Disables line breaking
+                      overflow: TextOverflow.visible,
+                      style: TextStyle(color: colorScheme.onError),
+                    ),
+                    Text(
+                      '• Fülle exakt 500ml in die Bierorgl',
+                      softWrap: false, // Disables line breaking
+                      overflow: TextOverflow.visible,
+                      style: TextStyle(color: colorScheme.onError),
+                    ),
+                    Text(
+                      '• Öffne den Hahn vollständig',
+                      softWrap: false, // Disables line breaking
+                      overflow: TextOverflow.visible,
+                      style: TextStyle(color: colorScheme.onError),
+                    ),
+                  ]),
+              action: SnackBarAction(
+                label: 'VERSTANDEN',
+                textColor: colorScheme.onError,
+                onPressed: () => messenger.hideCurrentSnackBar(),
               ),
-              const SizedBox(height: 10),
-              Text(
-                'Für eine erfolgreiche Kalibrierung:',
-                softWrap: false, // Disables line breaking
-                overflow: TextOverflow.visible,
-                style: TextStyle(color: colorScheme.onError),
-              ),
-              const SizedBox(height: 6),
-              // Using a simple bullet point list
-              Text(
-                '• Starte den Vorgang erneut',
-                softWrap: false, // Disables line breaking
-                overflow: TextOverflow.visible,
-                style: TextStyle(color: colorScheme.onError),
-              ),
-              Text(
-                '• Fülle exakt 500ml in die Bierorgl',
-                softWrap: false, // Disables line breaking
-                overflow: TextOverflow.visible,
-                style: TextStyle(color: colorScheme.onError),
-              ),
-              Text(
-                '• Öffne den Hahn vollständig',
-                softWrap: false, // Disables line breaking
-                overflow: TextOverflow.visible,
-                style: TextStyle(color: colorScheme.onError),
-              ),]
-          ),
-          action: SnackBarAction(
-            label: 'VERSTANDEN',
-            textColor: colorScheme.onError,
-            onPressed: () => messenger.hideCurrentSnackBar(),
-          ),
-        ),
-      );
-    }
-    },
+            ),
+          );
+        }
+      },
     );
-    
+
     // --- LISTENER (Navigation & Fehler) ---
     // Wir hören hier nur auf spezifische Änderungen für Events
     ref.listen<TrichterDataState>(trichterDataHandlerProvider,
@@ -192,6 +256,16 @@ class _TrichternScreenState extends ConsumerState<TrichternScreen> {
             // Bluetooth Status Tile (Self-contained widget)
             const BluetoothSettingsTile(),
 
+            _FirmwareStatusRow(
+              forceVisibleForTesting: _forceShowFirmwareStatusRowForTesting,
+              dismissed: _firmwareStatusDismissed,
+              onClose: () {
+                setState(() {
+                  _firmwareStatusDismissed = true;
+                });
+              },
+            ),
+
             // Status Circle
             // Isoliert in Expanded, damit der Rest der Column statisch bleiben kann
             const Expanded(
@@ -203,6 +277,106 @@ class _TrichternScreenState extends ConsumerState<TrichternScreen> {
               ),
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+class _FirmwareStatusRow extends ConsumerWidget {
+  const _FirmwareStatusRow({
+    required this.forceVisibleForTesting,
+    required this.dismissed,
+    required this.onClose,
+  });
+
+  final bool forceVisibleForTesting;
+  final bool dismissed;
+  final VoidCallback onClose;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final connection = ref.watch(trichterConnectionProvider);
+    final firmware = ref.watch(firmwareUpdateProvider);
+
+    if (dismissed || connection.status != TrichterConnectionStatus.connected) {
+      return const SizedBox.shrink();
+    }
+
+    final firmwareInfo = firmware.firmwareInfo;
+    final hasMatchingAvailableUpdate = firmwareInfo != null &&
+        firmwareInfo.currentVersion == connection.firmwareVersion &&
+        firmwareInfo.isUpdateAvailable;
+    final shouldShow = forceVisibleForTesting || hasMatchingAvailableUpdate;
+
+    if (!shouldShow) return const SizedBox.shrink();
+
+    final scheme = Theme.of(context).colorScheme;
+
+    return Padding(
+      padding: const EdgeInsets.only(left: 20, right: 20, top: 8),
+      child: Material(
+        color: scheme.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(12),
+        clipBehavior: Clip.antiAlias,
+        child: SizedBox(
+          height: 40,
+          child: Row(
+            children: [
+              Expanded(
+                child: InkWell(
+                  onTap: () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => const SettingsScreen(
+                          highlightFirmwareUpdate: true,
+                        ),
+                      ),
+                    );
+                  },
+                  child: Row(
+                    children: [
+                      const SizedBox(width: 12),
+                      Icon(
+                        Icons.system_update,
+                        size: 18,
+                        color: scheme.primary,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          'Firmware-Update verfügbar',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style:
+                              Theme.of(context).textTheme.bodySmall?.copyWith(
+                                    fontWeight: FontWeight.w600,
+                                    color: scheme.onSurface,
+                                  ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              IconButton(
+                onPressed: onClose,
+                icon: Icon(
+                  Icons.close,
+                  size: 16,
+                  color: scheme.onSurfaceVariant,
+                ),
+                tooltip: 'Ausblenden',
+                visualDensity: VisualDensity.compact,
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints.tightFor(
+                  width: 40,
+                  height: 40,
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );

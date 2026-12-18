@@ -45,6 +45,9 @@ abstract class BleConstants {
   // UUID für Kalibrierungswerte
   static const calibUuid = "23de2cad-0fc8-49f4-bbcc-5eb2c9fdb91b";
 
+  // UUID für den Temperaturwert
+  static const temperatureUuid = "7f2a1c40-9d35-4e58-b6aa-3d8ef0a12c55";
+
   // UUID für State Machine
   static const statusUuid = "9b6d1c3a-91a2-4f23-8c11-1a2b3c4d5e6f";
 

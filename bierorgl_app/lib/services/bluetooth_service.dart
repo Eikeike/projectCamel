@@ -11,6 +11,7 @@ class TrichterBluetoothStateExtended extends TrichterBluetoothState {
   final int lastDurationMS;
   final bool isSessionActive;
   final int? volumeCalibrationFactor; // NEU: Für den Faktor aus dem Start-Array
+  final int? temperatureMilliC; // NEU: Temperatur in Millidegree Celsius
 
   const TrichterBluetoothStateExtended({
     super.isEnabled,
@@ -26,6 +27,7 @@ class TrichterBluetoothStateExtended extends TrichterBluetoothState {
     this.lastDurationMS = 0,
     this.isSessionActive = false,
     this.volumeCalibrationFactor, // NEU
+    this.temperatureMilliC, // NEU
   });
 
   @override
@@ -43,6 +45,7 @@ class TrichterBluetoothStateExtended extends TrichterBluetoothState {
     int? lastDurationMS,
     bool? isSessionActive,
     int? volumeCalibrationFactor, // NEU
+    int? temperatureMilliC, // NEU
   }) {
     return TrichterBluetoothStateExtended(
       isEnabled: isEnabled ?? this.isEnabled,
@@ -59,6 +62,7 @@ class TrichterBluetoothStateExtended extends TrichterBluetoothState {
       isSessionActive: isSessionActive ?? this.isSessionActive,
       volumeCalibrationFactor:
           volumeCalibrationFactor ?? this.volumeCalibrationFactor, // NEU
+      temperatureMilliC: temperatureMilliC ?? this.temperatureMilliC, // NEU
     );
   }
 }
@@ -70,10 +74,13 @@ class BluetoothService extends Notifier<TrichterBluetoothStateExtended> {
       "f9d76937-bd70-4e4f-a4da-0b718d5f5b6d";
   static const String calibrationCharacteristicUuid =
       "23de2cad-0fc8-49f4-bbcc-5eb2c9fdb91b";
+  static const String temperatureCharacteristicUuid =
+      "7f2a1c40-9d35-4e58-b6aa-3d8ef0a12c55";
 
   StreamSubscription? _scanSubscription;
   StreamSubscription? _connectionSubscription;
   StreamSubscription? _characteristicSubscription;
+  StreamSubscription? _temperatureCharacteristicSubscription;
 
   @override
   TrichterBluetoothStateExtended build() {
@@ -81,6 +88,7 @@ class BluetoothService extends Notifier<TrichterBluetoothStateExtended> {
       _scanSubscription?.cancel();
       _connectionSubscription?.cancel();
       _characteristicSubscription?.cancel();
+      _temperatureCharacteristicSubscription?.cancel();
     });
 
     Future.microtask(() => _init());
@@ -93,6 +101,7 @@ class BluetoothService extends Notifier<TrichterBluetoothStateExtended> {
       isSessionFinished: false,
       isSessionActive: false,
       volumeCalibrationFactor: null, // Auch den neuen Faktor zurücksetzen
+      temperatureMilliC: null,
     );
   }
 
@@ -184,6 +193,32 @@ class BluetoothService extends Notifier<TrichterBluetoothStateExtended> {
               _characteristicSubscription = characteristic.lastValueStream
                   .listen((v) => _handleReceivedData(v));
             }
+            if (charUuid == temperatureCharacteristicUuid) {
+              List<int> initialValue = await characteristic.read();
+              if (initialValue.length == 4) {
+                int temperature = ByteData.sublistView(
+                  Uint8List.fromList(initialValue),
+                ).getInt32(0, Endian.little);
+                state = state.copyWith(
+                  temperatureMilliC:
+                      temperature == -2147483648 ? null : temperature,
+                );
+              }
+
+              await characteristic.setNotifyValue(true);
+              _temperatureCharacteristicSubscription?.cancel();
+              _temperatureCharacteristicSubscription =
+                  characteristic.lastValueStream.listen((value) {
+                if (value.length != 4) return;
+                int temperature = ByteData.sublistView(
+                  Uint8List.fromList(value),
+                ).getInt32(0, Endian.little);
+                state = state.copyWith(
+                  temperatureMilliC:
+                      temperature == -2147483648 ? null : temperature,
+                );
+              });
+            }
           }
         }
       }
@@ -198,31 +233,29 @@ class BluetoothService extends Notifier<TrichterBluetoothStateExtended> {
     bool isFirstPacket = state.receivedData.isEmpty ||
         (state.receivedData.last.timeValues.isEmpty);
 
-    if (isFirstPacket && rawData.length == 8) {
+    if (isFirstPacket && rawData.length == 8 &&
+        rawData[0] == 0xAA) {
       String hexString = rawData
           .map((byte) => byte.toRadixString(16).padLeft(2, '0').toUpperCase())
           .join(' ');
 
-      // KORREKTUR: Bytes 6 und 7 als LITTLE-ENDIAN Uint16 interpretieren
       var byteData =
           ByteData.sublistView(Uint8List.fromList(rawData.sublist(6, 8)));
-      int volumeFactor =
-          byteData.getUint16(0, Endian.little); // <-- ZURÜCK ZU LITTLE
+      int volumeFactor = byteData.getUint16(0, Endian.little);
 
-      print("!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!");
-      print(
-          "DEBUG_ML (bluetooth_service): ERSTES DATENPAKET (START-ARRAY) EMPFANGEN.");
-      print("  -> Inhalt als HEX: $hexString");
-      print("  -> Inhalt als DEZIMAL: $rawData");
-      print(
-          "  -> Die letzten beiden Bytes [${rawData[6]}, ${rawData[7]}] werden als Little-Endian Uint16 interpretiert.");
-      print("  -> Extrahierter 'volumeCalibrationFactor': $volumeFactor");
-      print("!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!");
+      print("ERSTES DATENPAKET (START-ARRAY) EMPFANGEN.");
+      print("Inhalt: $hexString; volumeCalibrationFactor: $volumeFactor");
 
       state = state.copyWith(
         startConfigBytes: [rawData[6], rawData[7]],
         volumeCalibrationFactor: volumeFactor,
-        receivedData: [TrichterData(timeValues: [], timestamp: DateTime.now())],
+        receivedData: [
+          TrichterData(
+            timeValues: const [],
+            timestamp: DateTime.now(),
+            temperatureMilliC: state.temperatureMilliC,
+          )
+        ],
         isSessionFinished: false,
       );
       return;
@@ -281,8 +314,31 @@ class BluetoothService extends Notifier<TrichterBluetoothStateExtended> {
     currentPool.addAll(rawData);
 
     state = state.copyWith(receivedData: [
-      TrichterData(timeValues: currentPool, timestamp: DateTime.now())
+      TrichterData(
+        timeValues: currentPool,
+        timestamp: DateTime.now(),
+        temperatureMilliC: state.temperatureMilliC,
+      )
     ]);
+  }
+
+  void _handleTemperatureData(List<int> rawData) {
+    if (rawData.isEmpty) return;
+
+    // Hier nehmen wir an, dass die Temperaturdaten immer als 4-Byte Int32 gesendet werden
+    if (rawData.length == 4) {
+      var byteData =
+          ByteData.sublistView(Uint8List.fromList(rawData.sublist(0, 4)));
+      int temperatureValue = byteData.getInt32(0, Endian.little);
+      int? temperatureMilliC = temperatureValue == -2147483648
+          ? null
+          : temperatureValue; // Überprüfung auf den speziellen Wert
+
+      print(
+          "DEBUG_ML (bluetooth_service): Neue Temperaturdaten empfangen: $temperatureMilliC");
+
+      state = state.copyWith(temperatureMilliC: temperatureMilliC);
+    }
   }
 
   List<int> _parseTo32Bit(List<int> bytes) {

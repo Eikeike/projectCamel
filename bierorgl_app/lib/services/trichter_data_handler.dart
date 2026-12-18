@@ -15,6 +15,7 @@ class TrichterDataState {
   final int expectedTickCount;
   final int? volumeCalibrationFactor;
   final double? timeCalibrationFactor;
+  final int? temperatureMilliC;
   final bool isSessionFinished;
   final int lastDurationMS;
   final String? error;
@@ -25,6 +26,7 @@ class TrichterDataState {
     this.expectedTickCount = 0,
     this.volumeCalibrationFactor,
     this.timeCalibrationFactor,
+    this.temperatureMilliC,
     this.isSessionFinished = false,
     this.lastDurationMS = 0,
     this.error,
@@ -36,6 +38,8 @@ class TrichterDataState {
     int? expectedTickCount,
     int? volumeCalibrationFactor,
     double? timeCalibrationFactor,
+    int? temperatureMilliC,
+    bool clearTemperature = false,
     bool? isSessionFinished,
     int? lastDurationMS,
     String? error,
@@ -48,6 +52,9 @@ class TrichterDataState {
           volumeCalibrationFactor ?? this.volumeCalibrationFactor,
       timeCalibrationFactor:
           timeCalibrationFactor ?? this.timeCalibrationFactor,
+      temperatureMilliC: clearTemperature
+          ? null
+          : temperatureMilliC ?? this.temperatureMilliC,
       isSessionFinished: isSessionFinished ?? this.isSessionFinished,
       lastDurationMS: lastDurationMS ?? this.lastDurationMS,
       error: error,
@@ -66,6 +73,7 @@ class TrichterDataState {
 
 class TrichterDataHandler extends Notifier<TrichterDataState> {
   StreamSubscription? _dataSubscription;
+  StreamSubscription? _temperatureSubscription;
   
   // Um zu verhindern, dass wir streams doppelt aufsetzen, wenn doch mal ein Rebuild passiert
   String? _currentlyConnectedDeviceId; 
@@ -99,6 +107,8 @@ class TrichterDataHandler extends Notifier<TrichterDataState> {
   void _cleanup() {
     _dataSubscription?.cancel();
     _dataSubscription = null;
+    _temperatureSubscription?.cancel();
+    _temperatureSubscription = null;
     _currentlyConnectedDeviceId = null;
   }
 
@@ -134,6 +144,24 @@ class TrichterDataHandler extends Notifier<TrichterDataState> {
             }
           }
 
+          if (uuid == BleConstants.temperatureUuid) {
+            try {
+              final value =
+                  await char.read().timeout(const Duration(seconds: 5));
+              _handleTemperature(value);
+            } catch (e) {
+              print("Fehler beim Lesen der Temperatur: $e");
+            }
+
+            if (char.properties.notify) {
+              await _temperatureSubscription?.cancel();
+              _temperatureSubscription =
+                  char.onValueReceived.listen(_handleTemperature);
+              device.cancelWhenDisconnected(_temperatureSubscription!);
+              await char.setNotifyValue(true);
+            }
+          }
+
           // 2. Daten-Indication abonnieren (Notify/Indicate Property)
           if (uuid == BleConstants.sessionUuid) {
             
@@ -164,6 +192,18 @@ class TrichterDataHandler extends Notifier<TrichterDataState> {
       print("Stream Setup Fehler: $e");
       state = state.copyWith(error: "Initialisierung fehlgeschlagen: $e");
     }
+  }
+
+  void _handleTemperature(List<int> value) {
+    if (value.length != 4) return;
+
+    final temperature =
+        ByteData.sublistView(Uint8List.fromList(value)).getInt32(0, Endian.little);
+    state = state.copyWith(
+      temperatureMilliC:
+          temperature == -2147483648 ? null : temperature,
+      clearTemperature: temperature == -2147483648,
+    );
   }
 
   void _handleIncomingRawData(List<int> rawData) {
