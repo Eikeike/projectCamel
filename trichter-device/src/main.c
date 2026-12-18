@@ -22,6 +22,7 @@
 #include "devicetree_devices.h"
 #include "fsm_core.h"
 #include "bluetooth.h"
+#include "bluetooth_advertising.h"
 #include "memory.h"
 
 // void print_thread_priorities(void)
@@ -53,6 +54,7 @@ int main(void)
 	init_gpio_outputs();
     init_memory_nv();
 	init_ble(TIMER_TICK_DURATION_US);
+	init_measurement_temperature();
     /*register callbacks and handlers*/
     ble_register_state_input_handler(ble_remote_state_dispatch);
 	calib_attempt_register_notifier(ble_calibration_attempt_notifier);

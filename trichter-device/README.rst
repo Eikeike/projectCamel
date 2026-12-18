@@ -79,6 +79,11 @@ In den Ordner **applications/projectCamel/trichter-device**:
 
 ::
 
+	west build -b pilsPlatine/nrf52832/buttonless .
+
+oder für den legacy build mit buttons:
+
+:: 
 	west build -b pilsPlatine .
 
 Dann kann die Applikation hochgeladen werden, indem `dieses Turorial befolgt wird <https://docs.mcuboot.com/serial_recovery.html>`_
