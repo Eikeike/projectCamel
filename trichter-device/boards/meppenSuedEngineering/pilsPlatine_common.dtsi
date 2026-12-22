@@ -95,3 +95,8 @@
         };
     };
 };
+
+/* Enable the Nordic nRF temperature peripheral */
+&temp {
+    status = "okay";
+};

@@ -87,12 +87,14 @@ static struct bt_gatt_indicate_params ind_params;
 static uint8_t tx_buffer[sizeof(struct ble_packet_header) + MAX_SDU_SIZE_BYTE];
 
 static StateID_t g_remote_state;
+static int32_t g_temperature_milli_c = INT32_MIN;
 bool g_is_valid_calibration_attempt = false;
 
 static struct bt_uuid_128 custom_service_uuid = BT_UUID_INIT_128(BT_UUID_CUSTOM_SERVICE_VAL);
 static struct bt_uuid_128 drinking_char_uuid = BT_UUID_INIT_128(BT_UUID_ARRAY_CHARACTERISTIC_VAL);
 static struct bt_uuid_128 time_constant_char_uuid = BT_UUID_INIT_128(BT_UUID_CALIB_CHAR_VAL);
 static struct bt_uuid_128 remote_state_char_uuid = BT_UUID_INIT_128(BT_UUID_REMOTE_STATE_CHAR_VAL);
+static struct bt_uuid_128 temperature_char_uuid = BT_UUID_INIT_128(BT_UUID_TEMPERATURE_CHAR_VAL);
 
 static RemoteStateInputHandler g_remote_input_handler = NULL;
 
@@ -186,6 +188,15 @@ static ssize_t read_time_constant(struct bt_conn *conn,
                              &g_timer_tick_duration, sizeof(g_timer_tick_duration));
 }
 
+static ssize_t read_temperature(struct bt_conn *conn,
+                               const struct bt_gatt_attr *attr,
+                               void *buf, uint16_t len, uint16_t offset)
+{
+    return bt_gatt_attr_read(conn, attr, buf, len, offset,
+                             &g_temperature_milli_c,
+                             sizeof(g_temperature_milli_c));
+}
+
 /* Define custom service */
 BT_GATT_SERVICE_DEFINE(custom_svc,
     BT_GATT_PRIMARY_SERVICE(&custom_service_uuid),                                /*Index 0*/
@@ -220,7 +231,14 @@ BT_GATT_SERVICE_DEFINE(custom_svc,
                            read_remote_state, write_remote_state, &g_remote_state),
                            
     // FIX: Hier ccc_cfg_changed
-    BT_GATT_CCC(ccc_cfg_changed, BT_GATT_PERM_READ | BT_GATT_PERM_WRITE)          /*Index 10*/
+    BT_GATT_CCC(ccc_cfg_changed, BT_GATT_PERM_READ | BT_GATT_PERM_WRITE),         /*Index 10*/
+
+    /* Temperature characteristic */
+    BT_GATT_CHARACTERISTIC(&temperature_char_uuid.uuid,
+                           BT_GATT_CHRC_READ | BT_GATT_CHRC_NOTIFY,
+                           BT_GATT_PERM_READ,
+                           read_temperature, NULL, NULL),
+    BT_GATT_CCC(ccc_cfg_changed, BT_GATT_PERM_READ | BT_GATT_PERM_WRITE)
 );
 
 
@@ -241,6 +259,20 @@ void ble_state_notifier(StateID_t state)
 void ble_calibration_attempt_notifier(bool success)
 {
     g_is_valid_calibration_attempt = success;
+}
+
+void ble_temperature_notifier(int32_t temperature_milli_c)
+{
+    g_temperature_milli_c = temperature_milli_c;
+
+    if (!g_is_connected || !g_bulk_service.current_conn) {
+        return;
+    }
+
+    bt_gatt_notify(g_bulk_service.current_conn,
+                   &custom_svc.attrs[12],
+                   &g_temperature_milli_c,
+                   sizeof(g_temperature_milli_c));
 }
 
 // Connection callbacks

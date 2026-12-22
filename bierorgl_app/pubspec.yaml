@@ -63,7 +63,7 @@ dependencies:
   fl_chart: ^0.68.0
   http: ^1.6.0
 
-  mcumgr_flutter: ^0.8.0
+  mcumgr_flutter: ^0.10.1
 
 dev_dependencies:
   flutter_test:

@@ -5,10 +5,12 @@ class TrichterData {
   final List<int> timeValues; // Zeitwerte in Millisekunden (jetzt berechnet)
   final DateTime timestamp;
   final int totalTime;
+  final int? temperatureMilliC; // NEU: Temperatur in Millizentigrad (optional)
 
   TrichterData({
     required this.timeValues,
     required this.timestamp,
+    this.temperatureMilliC,
   }) : totalTime = timeValues.fold(0, (sum, value) => sum + value);
 
   double get averageTime =>
@@ -33,7 +35,7 @@ class TrichterBluetoothState {
   final List<TrichterData> receivedData;
   final String? error;
 
-  // Kalibrierungsfaktor vom ESP32
+  // Kalibrierungsfaktor
   final double calibrationFactor;
 
   // NEU: Speichert die Bytes 7 & 8 vom 8-Byte Start-Paket

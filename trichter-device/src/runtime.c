@@ -1,4 +1,3 @@
-
 #include <stdint.h>
 #include <hal/nrf_gpio.h>
 #include <hal/nrf_gpiote.h>
@@ -10,7 +9,6 @@
 #include <helpers/nrfx_gppi.h>
 #include "runtime.h"
 #include "drivers/nrfx_errors.h"
-#include "mdk/nrf52.h"
 #include "state_machine.h"
 #include "tm1637.h"
 #include "devicetree_devices.h"
@@ -20,8 +18,13 @@
 #include "zephyr/drivers/gpio.h"
 #include "zephyr/kernel.h"
 #include "bluetooth_advertising.h"
+#include <zephyr/device.h>
+#include <zephyr/drivers/sensor.h>
+#include <zephyr/kernel.h>
+#include <zephyr/sys/printk.h>
 
 #define TICKS_PER_LTR 300
+#define MEASUREMENT_TEMP_SAMPLE_COUNT 5
 static volatile uint32_t g_timestamps[TICKS_PER_LTR];
 static volatile uint16_t g_timestamp_idx_to_write = 0;
 
@@ -49,6 +52,47 @@ K_WORK_DELAYABLE_DEFINE(sensor_qualification_work, sensor_qualification_handler)
 void timer_reset();
 
 static CalibrationAttempt g_calib_attempt_notifier;
+static int32_t g_measurement_temperature_milli_c = INT32_MIN;
+
+void init_measurement_temperature(void)
+{
+	const struct device *temp_dev = DEVICE_DT_GET_ANY(nordic_nrf_temp);
+	int64_t temperature_sum_milli_c = 0;
+	bool samples_valid = true;
+
+	g_measurement_temperature_milli_c = INT32_MIN;
+
+	if (!device_is_ready(temp_dev)) {
+		printk("Temperature sensor not ready\n");
+		ble_temperature_notifier(g_measurement_temperature_milli_c);
+		return;
+	}
+
+	for (int sample = 0; sample < MEASUREMENT_TEMP_SAMPLE_COUNT; sample++) {
+		struct sensor_value temperature;
+
+		if (sensor_sample_fetch(temp_dev) != 0 ||
+		    sensor_channel_get(temp_dev, SENSOR_CHAN_DIE_TEMP, &temperature) != 0) {
+			printk("Failed to read measurement temperature sample %d\n",
+			       sample + 1);
+			samples_valid = false;
+			break;
+		}
+
+		temperature_sum_milli_c +=
+			((int64_t)temperature.val1 * 1000) + (temperature.val2 / 1000);
+	}
+
+	if (samples_valid) {
+		g_measurement_temperature_milli_c = (int32_t)(
+			temperature_sum_milli_c / MEASUREMENT_TEMP_SAMPLE_COUNT);
+		printk("Measurement start temperature: %d.%03d C\n",
+		       (int)(g_measurement_temperature_milli_c / 1000),
+		       (int)(g_measurement_temperature_milli_c % 1000));
+	}
+
+	ble_temperature_notifier(g_measurement_temperature_milli_c);
+}
 
 
 void sensor_triggered_isr(const struct device *dev, struct gpio_callback *cb, unsigned int pins)
@@ -278,6 +322,7 @@ uint8_t ReadyExit(void)
 
 uint8_t RunningEntry(void)
 {
+	init_measurement_temperature();
 	bluetooth_advertising_stop();
 	g_stateMachine.period_ms = FSM_PERIOD_FAST_MS;
 	return ERR_NONE;

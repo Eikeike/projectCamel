@@ -33,5 +33,6 @@ void on_trichter_startup();
 typedef void (*CalibrationAttempt)(bool);
 void calib_attempt_register_notifier(CalibrationAttempt notifier);
 
+void init_measurement_temperature(void);
 
 #endif //ZEPHYR_RUNTIME_H_

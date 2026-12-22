@@ -117,7 +117,7 @@ static void ready_button_cooldown_expired(struct k_work *work)
 
 uint8_t setup_isr_for_gpio_in(const struct gpio_dt_spec *input, struct gpio_callback *cb , gpio_callback_handler_t handler, unsigned long flags)
 {
-	nrfx_err_t err;
+	int err;
 
 	err = gpio_pin_configure_dt(input, GPIO_INPUT);
 	if (err) {
@@ -143,7 +143,7 @@ uint8_t setup_isr_for_gpio_in(const struct gpio_dt_spec *input, struct gpio_call
 
 static void setup_ppi_for_sensor(const struct gpio_dt_spec *sensor)
 {
-    nrfx_err_t err;
+    int err;
     static nrfx_gpiote_t gpiote = NRFX_GPIOTE_INSTANCE(NRF_GPIOTE);
 
 	if (false == nrfx_gpiote_init_check(&gpiote))

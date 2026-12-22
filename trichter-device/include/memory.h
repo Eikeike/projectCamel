@@ -2,7 +2,7 @@
 #define APPL_MEMORY_H
 
 #include <stdint.h>
-#include <zephyr/fs/nvs.h>
+#include <zephyr/kvss/nvs.h>
 
 /*MEMORY ID DEFINITIONS*/
 #define CALIBRATION_VALUE_ID    1

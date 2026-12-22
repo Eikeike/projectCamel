@@ -25,5 +25,6 @@ typedef void (*RemoteStateInputHandler)(RemoteState);
 void ble_register_state_input_handler(RemoteStateInputHandler handler);
 void ble_state_notifier(StateID_t state);
 void ble_calibration_attempt_notifier(bool success);
+void ble_temperature_notifier(int32_t temperature_milli_c);
 
 #endif //TRICHTER_BLUETOOTH_H
