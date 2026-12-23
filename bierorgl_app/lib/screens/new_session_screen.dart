@@ -137,7 +137,7 @@ class _SessionScreenState extends ConsumerState<SessionScreen> {
     try {
       bool serviceEnabled = await Geolocator.isLocationServiceEnabled();
       if (!serviceEnabled) {
-        setState(() => _isLoadingLocation = false);
+        if (mounted) setState(() => _isLoadingLocation = false);
         return;
       }
 
@@ -145,7 +145,7 @@ class _SessionScreenState extends ConsumerState<SessionScreen> {
       if (permission == LocationPermission.denied) {
         permission = await Geolocator.requestPermission();
         if (permission == LocationPermission.denied) {
-          setState(() => _isLoadingLocation = false);
+          if (mounted) setState(() => _isLoadingLocation = false);
           return;
         }
       }
@@ -161,6 +161,9 @@ class _SessionScreenState extends ConsumerState<SessionScreen> {
           });
           _mapController.move(_selectedLocation!, 15.0);
         }
+      } else if (mounted) {
+        // deniedForever: stop the spinner instead of loading forever
+        setState(() => _isLoadingLocation = false);
       }
     } catch (e) {
       debugPrint('Location error: $e');

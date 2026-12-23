@@ -38,6 +38,12 @@ class _EventEditScreenState extends ConsumerState<EventEditScreen> {
     super.initState();
     _isEditing = widget.event == null;
     _resetFieldsFromEvent();
+
+    // New event: preselect the current location, like a new run does (#42).
+    if (widget.event == null) {
+      WidgetsBinding.instance
+          .addPostFrameCallback((_) => _getCurrentLocation());
+    }
   }
 
   void _resetFieldsFromEvent() {
@@ -94,7 +100,7 @@ class _EventEditScreenState extends ConsumerState<EventEditScreen> {
     try {
       bool serviceEnabled = await Geolocator.isLocationServiceEnabled();
       if (!serviceEnabled) {
-        setState(() => _isLoadingLocation = false);
+        if (mounted) setState(() => _isLoadingLocation = false);
         return;
       }
 
@@ -102,12 +108,12 @@ class _EventEditScreenState extends ConsumerState<EventEditScreen> {
       if (permission == LocationPermission.denied) {
         permission = await Geolocator.requestPermission();
         if (permission == LocationPermission.denied) {
-          setState(() => _isLoadingLocation = false);
+          if (mounted) setState(() => _isLoadingLocation = false);
           return;
         }
       }
       if (permission == LocationPermission.deniedForever) {
-        setState(() => _isLoadingLocation = false);
+        if (mounted) setState(() => _isLoadingLocation = false);
         return;
       }
 

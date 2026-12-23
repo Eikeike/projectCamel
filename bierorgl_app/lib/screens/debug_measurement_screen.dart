@@ -15,7 +15,11 @@ class DebugMeasurementScreen extends StatelessWidget {
     final temperature = measurement.temperatureMilliC;
     final temperatureCelsius = temperature == null
         ? null
-        : (temperature / 1000).toStringAsFixed(1).replaceFirst('.', ',');
+        // Round in integer tenths: 21450 m°C -> 21,5 (21.45 as a double
+        // is 21.4499…, which toStringAsFixed would round down).
+        : ((temperature / 100).round() / 10)
+            .toStringAsFixed(1)
+            .replaceFirst('.', ',');
 
     return Scaffold(
       appBar: AppBar(title: const Text('Debug-Messung')),
