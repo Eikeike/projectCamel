@@ -10,6 +10,7 @@ import 'auth/auth_providers.dart'; // Hier ist dein authControllerProvider
 import 'screens/login_screen.dart';
 import 'screens/home_screen.dart';
 import 'screens/device_selection_screen.dart';
+import 'widgets/environment_badge.dart';
 
 // Core & Theme Imports
 import 'theme/theme_provider.dart';
@@ -121,6 +122,9 @@ class MyApp extends ConsumerWidget {
     return MaterialApp(
       title: 'Bierorgl App',
       debugShowCheckedModeBanner: false,
+      // Kleines DEV/LOCAL-Label bei Nicht-Prod-Builds (siehe EnvironmentBadge)
+      builder: (context, child) =>
+          EnvironmentBadge(child: child ?? const SizedBox.shrink()),
 
       // --- THEME KONFIGURATION ---
       themeMode: themeMode,
