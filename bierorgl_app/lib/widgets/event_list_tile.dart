@@ -46,8 +46,13 @@ class EventListTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
 
+    // Background + shape live on the ListTile itself (not a wrapping
+    // Container), so the ink splash is painted on top and clipped to the
+    // rounded corners.
     return ListTile(
       onTap: onTap,
+      tileColor: theme.colorScheme.surfaceContainerLow,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
       leading: _ActiveIndicator(isActive: isActive),
       title: Text(
         event.name,

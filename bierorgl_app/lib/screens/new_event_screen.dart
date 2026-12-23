@@ -125,15 +125,9 @@ class _NewEventScreenState extends ConsumerState<NewEventScreen> {
                 separatorBuilder: (_, __) => const SizedBox(height: 8),
                 itemBuilder: (context, index) {
                   final event = filteredAndSorted[index];
-                  return Container(
-                    decoration: BoxDecoration(
-                      color: Theme.of(context).colorScheme.surfaceContainerLow,
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                    child: EventListTile(
-                      event: event,
-                      onTap: () => _navigateToEditScreen(context, event),
-                    ),
+                  return EventListTile(
+                    event: event,
+                    onTap: () => _navigateToEditScreen(context, event),
                   );
                 },
               ),
