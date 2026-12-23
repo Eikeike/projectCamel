@@ -77,6 +77,9 @@ flutter:
   uses-material-design: true
   assets:
     - assets/images/
+    # API keys (secrets.json is gitignored; the example keeps the folder
+    # non-empty so builds without it still work). See README.
+    - config/
 
 flutter_launcher_icons:
   android: true

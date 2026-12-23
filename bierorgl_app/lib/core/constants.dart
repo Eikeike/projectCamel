@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'color_constants.dart'; // Import der neuen Datei
 import 'environment.dart';
+import 'secrets.dart';
 
 class AppConstants {
   /// Set per build via APP_ENV, see [AppEnvironment] and the README.
@@ -11,13 +12,11 @@ class AppConstants {
   static const String passwordResetPath = '/api/auth/password/reset/';
   static const String privacyURL =
       'https://github.com/Eikeike/projectCamel/blob/main/PRIVACY.md';
-  // CARTO basemap tiles require an API key. Injected at build time from the
-  // gitignored config/secrets.json via --dart-define-from-file (see README).
-  static const cartoApiKey = String.fromEnvironment('CARTO_API_KEY');
-
+  // CARTO basemap tiles require an API key, from the gitignored
+  // config/secrets.json (see Secrets and the README).
   static String mapTileUrl({required bool dark}) =>
       'https://basemaps.cartocdn.com/rastertiles/${dark ? 'dark_all' : 'light_all'}'
-      '/{z}/{x}/{y}.png?key=$cartoApiKey';
+      '/{z}/{x}/{y}.png?key=${Secrets.cartoApiKey}';
 
   static const bleDeviceId = 'ABC-123';
   static const autoSyncDebounceIntervalSeconds = 7;

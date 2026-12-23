@@ -10,15 +10,13 @@ API keys are not in the repo. Copy the example and fill in the real values:
 cp config/secrets.example.json config/secrets.json
 ```
 
-Then pass the file to every `flutter run` / `flutter build` (Android and iOS):
+That's it: the file is bundled into the app as an asset (`lib/core/secrets.dart`), so
+plain `flutter run`, `flutter build …`, Xcode and Android Studio all pick it up. A
+`--dart-define=CARTO_API_KEY=…` (or `--dart-define-from-file=…`) still takes precedence,
+e.g. for CI without the file.
 
-```sh
-flutter run --dart-define-from-file=config/secrets.json
-flutter build apk --release --dart-define-from-file=config/secrets.json
-flutter build ipa --release --dart-define-from-file=config/secrets.json
-```
-
-Without it the map shows CARTO's "API KEY REQUIRED" tiles.
+Without a key the map shows CARTO's "API KEY REQUIRED" tiles and the debug log prints
+`WARNING: no CARTO_API_KEY`.
 
 ## Environments: dev, prod, local
 
@@ -40,9 +38,9 @@ Run and Debug dropdown (`.vscode/launch.json` in projectCamel, gitignored). Swit
 full restart (stop + run), not hot reload/restart. From the terminal:
 
 ```sh
-flutter run --dart-define-from-file=config/secrets.json --dart-define=APP_ENV=prod
+flutter run --dart-define=APP_ENV=prod
 # an internal release build against dev, e.g. TestFlight for colleagues:
-flutter build ipa --release --dart-define-from-file=config/secrets.json --dart-define=APP_ENV=dev
+flutter build ipa --release --dart-define=APP_ENV=dev
 ```
 
 Each environment has its **own local database and login** on the device: dev and local
@@ -71,7 +69,7 @@ Then use `APP_ENV=local` and point `API_BASE_URL` at it:
 | Phone on the same Wi-Fi | `http://<your Mac's IP>:8000` (`ipconfig getifaddr en0`) |
 
 ```bash
-flutter run --dart-define-from-file=config/secrets.json --dart-define=APP_ENV=local --dart-define=API_BASE_URL=http://localhost:8000
+flutter run --dart-define=APP_ENV=local --dart-define=API_BASE_URL=http://localhost:8000
 ```
 
 Plain `http://` is allowed in Android debug builds only (`android/app/src/debug/AndroidManifest.xml`). iOS allows it for IP addresses and localhost.
@@ -80,11 +78,12 @@ The local database is separate from the live one, so use an account registered l
 
 ## iOS release via Xcode
 
-Xcode's Archive reads the keys and the version from `ios/Flutter/Generated.xcconfig`
-(gitignored), not from `pubspec.yaml`. Regenerate it before every archive:
+Xcode's Archive reads the version and `APP_ENV` from `ios/Flutter/Generated.xcconfig`
+(gitignored), not from `pubspec.yaml`. Regenerate it before every archive (the API keys
+come from the bundled `config/secrets.json`, so make sure that file exists):
 
 ```sh
-flutter build ios --config-only --release --dart-define-from-file=config/secrets.json
+flutter build ios --config-only --release
 ```
 
 Without `APP_ENV` this archive talks to **prod**. `Generated.xcconfig` also stores
@@ -101,8 +100,8 @@ git checkout -- ios/Runner/AppDelegate.swift ios/Runner/Info.plist ios/Flutter/A
 Then in Xcode: open `ios/Runner.xcworkspace` → Product → Archive → Distribute App →
 App Store Connect (needed for external/public-link TestFlight testers).
 
-Any later `flutter run` / `flutter build ios` / `flutter pub get` without the flag
-rewrites `Generated.xcconfig` without the keys, so rerun the command above.
+Any later `flutter run` / `flutter build ios` / `flutter pub get` rewrites
+`Generated.xcconfig` (version, `APP_ENV`), so rerun the command above before archiving.
 
 An existing archive can be uploaded again without rebuilding: Window → Organizer →
 Archives → select it → Distribute App. Bump the build number (`version: x.y.z+N` in

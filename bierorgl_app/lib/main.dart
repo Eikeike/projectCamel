@@ -15,6 +15,7 @@ import 'widgets/environment_badge.dart';
 // Core & Theme Imports
 import 'theme/theme_provider.dart';
 import 'core/environment.dart';
+import 'core/secrets.dart';
 import 'core/color_constants.dart'; // WICHTIG: Deine neuen Farben
 
 void main() async {
@@ -24,6 +25,9 @@ void main() async {
 
   // 1. Flutter Engine initialisieren
   WidgetsFlutterBinding.ensureInitialized();
+
+  // 1b. API-Keys aus config/secrets.json (siehe README)
+  await Secrets.load();
 
   // 2. Speicher (SharedPrefs) laden BEVOR die App startet
   final prefs = await SharedPreferences.getInstance();
