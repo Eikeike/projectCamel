@@ -1,0 +1,73 @@
+# Local database & sync
+
+The app is offline-first: everything is read from a local SQLite database, and
+`SyncService` keeps it in sync with the Trichter API. Server-side rules are in
+the trichter-api readme ("Sync rules").
+
+## Where things live
+
+| What | Where |
+| --- | --- |
+| Opening the DB, schema, migrations, sync cursor | `lib/services/database_helper.dart` |
+| Data types (`User`, `Event`, `Session`, leaderboard filters) | `lib/models/` — each has `fromDb`/`toDb` and, if synced, `fromServer`/`toServer`. Raw maps only exist inside those. |
+| Reading/writing a table | `lib/repositories/` (one repository per table) |
+| Pending/synced bookkeeping shared by Event and Session | `lib/repositories/synced_table.dart` |
+| Push/pull with the server | `lib/services/sync_service.dart` |
+| When a sync runs (debounce, one at a time) | `lib/services/auto_sync_controller.dart` |
+| How a user is displayed (guest, deleted user) | `User.displayName` / `userDisplayNameSql` in `lib/models/user.dart` |
+| Tests for all of the above | `test/sync_service_test.dart` |
+
+Screens never touch the database directly. They watch StreamProviders in
+`lib/providers.dart`, which re-run their query when a repository announces a
+change on the change bus (`DbTopic`).
+
+## Rules for local writes
+
+- Only repositories write to User/Event/Session.
+- A local write sets `syncStatus` to `PENDING_CREATE` / `PENDING_UPDATE` /
+  `PENDING_DELETE`, increments `localRev`, adds a `DbTopic` to the bus and
+  calls `onLocalChange` (which schedules a sync).
+- Deletes are tombstones (`localDeletedAt` + `PENDING_DELETE`) until the
+  server confirmed them; every query filters `localDeletedAt IS NULL`.
+- Ids are client-generated UUIDs, so a run exists before the server knows it.
+
+## How a sync works
+
+**Push** (guests → events → runs, because runs reference the other two):
+each pending row is uploaded. Afterwards it is marked `SYNCED` *only if its
+`localRev` is unchanged*, so an edit made during the upload is uploaded next
+time instead of being lost. Retrying is always safe: the server treats a
+repeated POST as an update, and a 404 on DELETE counts as done.
+
+**Pull**: `GET /api/sync/?since=<cursor>` page by page until `has_more` is
+false. Each page is applied in one transaction together with the new cursor.
+A row that still has unsent local changes is not overwritten (deletes from the
+server still win). An entry that can't be parsed is logged and skipped, so it
+can never block the sync for good.
+
+## Full resync
+
+The server's feed has an **epoch** (a random id, new for every database). The
+app stores it next to the cursor and sends it with every pull (empty if it has
+none yet, which also tells the server the app can handle resets). The server
+answers `reset: true` when the cursor can't be continued: other epoch (database
+was recreated, different server), cursor newer than anything on the server
+(restored backup), or cursor older than a feed cleanup (`prune_seq`).
+
+On `reset` the app sets the cursor to 0 and pulls everything, recording each
+received id in `ResyncSeen`. Only after the last page it deletes `SYNCED` rows
+that weren't received (`DatabaseHelper.finishResync`). Nothing is deleted up
+front, so screens keep their data; rows with unsent changes are never
+deleted; an interrupted resync (`Metadata.resyncPending`) continues on the
+next sync. A second reset within one pull is treated as an error.
+
+Sync runs on login, on returning to the app, on tab switches, after every local
+write (debounced) and from the button in the settings.
+
+## Changing the schema
+
+Bump `DatabaseHelper.schemaVersion`, add the change to `_onCreate` (fresh
+installs) **and** an `if (oldVersion < N)` step to `_onUpgrade` (existing
+installs). Never edit an old upgrade step. Write values with `upsertRow`,
+never `ConflictAlgorithm.replace` (it deletes and re-inserts the row, which
+resets columns such as `localRev`).

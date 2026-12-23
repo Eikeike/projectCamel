@@ -1,12 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:project_camel/models/event.dart';
+import 'package:project_camel/models/user.dart';
 
+/// "Getrichtert von" field of the run form.
 class UserSelectionField extends StatelessWidget {
-  final List<Map<String, dynamic>> users;
-  final String? selectedUserID;
-  final ValueChanged<String?> onChanged;
-  final VoidCallback? onAddGuest;
-  final bool isEditing;
-
   const UserSelectionField({
     super.key,
     required this.users,
@@ -16,95 +13,33 @@ class UserSelectionField extends StatelessWidget {
     this.isEditing = true,
   });
 
-  @override
-  Widget build(BuildContext context) {
-    String selectedUserName = 'Unbekannt';
-    if (selectedUserID != null) {
-      final foundUser = users.firstWhere(
-        (u) => u['userID'] == selectedUserID,
-        orElse: () => {},
-      );
-      if (foundUser.isNotEmpty) {
-        selectedUserName =
-            foundUser['username'] ?? foundUser['name'] ?? 'Unbekannt';
-      }
-    }
-
-    final theme = Theme.of(context);
-
-    return InputDecorator(
-      decoration: InputDecoration(
-        labelText: 'Getrichtert von',
-        border: const OutlineInputBorder(),
-        contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-        enabled: isEditing,
-      ),
-      child: isEditing
-          ? _buildDropdown(context)
-          : Text(
-              selectedUserName,
-              style: theme.textTheme.bodyLarge?.copyWith(
-                color: theme.colorScheme.onSurface.withOpacity(0.38),
-                // WICHTIG: Explizit auf Normal/Regular setzen, damit es exakt wie ein TextField aussieht
-                fontWeight: FontWeight.w400,
-              ),
-            ),
-    );
-  }
-
-  Widget _buildDropdown(BuildContext context) {
-    if (users.isEmpty) {
-      return const Text("Lade Benutzer...",
-          style: TextStyle(color: Colors.grey));
-    }
-
-    final safeValue =
-        users.any((u) => u['userID'] == selectedUserID) ? selectedUserID : null;
-
-    return DropdownButtonHideUnderline(
-      child: DropdownButton<String>(
-        isExpanded: true,
-        value: safeValue,
-        hint: const Text('User wählen'),
-        items: users.map((u) {
-          return DropdownMenuItem<String>(
-            value: u['userID'] as String,
-            child: Text(u['username'] ?? u['name'] ?? 'Unbekannt'),
-          );
-        }).toList()
-          ..addAll(onAddGuest != null
-              ? [
-                  const DropdownMenuItem(
-                    value: 'add_guest',
-                    child: Row(
-                      children: [
-                        Icon(Icons.add, size: 18),
-                        SizedBox(width: 8),
-                        Text('Neuer Gast...',
-                            style: TextStyle(fontStyle: FontStyle.italic)),
-                      ],
-                    ),
-                  )
-                ]
-              : []),
-        onChanged: (val) {
-          if (val == 'add_guest') {
-            onAddGuest?.call();
-          } else {
-            onChanged(val);
-          }
-        },
-      ),
-    );
-  }
-}
-
-class EventSelectionField extends StatelessWidget {
-  final List<Map<String, dynamic>> events;
-  final String? selectedEventID;
+  final List<User> users;
+  final String? selectedUserID;
   final ValueChanged<String?> onChanged;
+  final VoidCallback? onAddGuest;
   final bool isEditing;
 
+  @override
+  Widget build(BuildContext context) => _SelectionField<User>(
+        label: 'Getrichtert von',
+        items: users,
+        idOf: (u) => u.id,
+        textOf: (u) => u.displayName,
+        selectedId: selectedUserID,
+        onChanged: onChanged,
+        isEditing: isEditing,
+        hint: 'User wählen',
+        emptyText: 'Lade Benutzer...',
+        // Not editing and no user: the run belongs to a deleted account.
+        noneText: deletedUserLabel,
+        action: onAddGuest == null
+            ? null
+            : (label: 'Neuer Gast...', onTap: onAddGuest!),
+      );
+}
+
+/// "Event" field of the run form. "Kein Event" selects null.
+class EventSelectionField extends StatelessWidget {
   const EventSelectionField({
     super.key,
     required this.events,
@@ -113,74 +48,126 @@ class EventSelectionField extends StatelessWidget {
     this.isEditing = true,
   });
 
+  final List<Event> events;
+  final String? selectedEventID;
+
+  /// Called with null when "Kein Event" is picked.
+  final ValueChanged<String?> onChanged;
+  final bool isEditing;
+
+  @override
+  Widget build(BuildContext context) => _SelectionField<Event>(
+        label: 'Event',
+        items: events,
+        idOf: (e) => e.id,
+        textOf: (e) => e.name.isNotEmpty ? e.name : 'Unbekannt',
+        selectedId: selectedEventID,
+        onChanged: onChanged,
+        isEditing: isEditing,
+        hint: 'Kein Event',
+        emptyText: 'Keine Events verfügbar',
+        noneText: 'Kein Event',
+        noneOption: 'Kein Event',
+      );
+}
+
+/// A labelled dropdown that shows plain text when not editing.
+class _SelectionField<T> extends StatelessWidget {
+  const _SelectionField({
+    super.key,
+    required this.label,
+    required this.items,
+    required this.idOf,
+    required this.textOf,
+    required this.selectedId,
+    required this.onChanged,
+    required this.isEditing,
+    required this.hint,
+    required this.emptyText,
+    required this.noneText,
+    this.noneOption,
+    this.action,
+  });
+
+  final String label;
+  final List<T> items;
+  final String Function(T) idOf;
+  final String Function(T) textOf;
+  final String? selectedId;
+  final ValueChanged<String?> onChanged;
+  final bool isEditing;
+  final String hint;
+
+  /// Shown instead of the dropdown when there is nothing to choose from.
+  final String emptyText;
+
+  /// Read-only text when nothing is selected.
+  final String noneText;
+
+  /// If set, a first entry with this text that selects null.
+  final String? noneOption;
+
+  /// An extra last entry that runs a callback instead of selecting.
+  final ({String label, VoidCallback onTap})? action;
+
+  static const _actionValue = '__action__';
+
   @override
   Widget build(BuildContext context) {
-    String selectedEventName = 'Kein Event';
-    if (selectedEventID != null) {
-      final foundEvent = events.firstWhere(
-        (e) => e['eventID'] == selectedEventID || e['id'] == selectedEventID,
-        orElse: () => {},
-      );
-      if (foundEvent.isNotEmpty) {
-        selectedEventName = foundEvent['name'] ?? 'Unbekanntes Event';
-      }
-    }
-
     final theme = Theme.of(context);
+    final selected = items.where((i) => idOf(i) == selectedId).firstOrNull;
 
     return InputDecorator(
       decoration: InputDecoration(
-        labelText: 'Event',
+        labelText: label,
         border: const OutlineInputBorder(),
         contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
         enabled: isEditing,
       ),
       child: isEditing
-          ? _buildDropdown(context)
+          ? _dropdown(selected)
           : Text(
-              selectedEventName,
+              selected != null
+                  ? textOf(selected)
+                  : (selectedId == null ? noneText : 'Unbekannt'),
               style: theme.textTheme.bodyLarge?.copyWith(
-                color: theme.colorScheme.onSurface.withOpacity(0.38),
-                // WICHTIG: Auch hier FontWeight auf w400 (Regular) zwingen
+                color: theme.colorScheme.onSurface.withValues(alpha: 0.38),
+                // Regular weight, so it looks exactly like a disabled TextField.
                 fontWeight: FontWeight.w400,
               ),
             ),
     );
   }
 
-  Widget _buildDropdown(BuildContext context) {
-    if (events.isEmpty) {
-      return DropdownButtonHideUnderline(
-        child: DropdownButton<String>(
-          isExpanded: true,
-          value: null,
-          hint: const Text('Keine Events verfügbar'),
-          items: const [
-            DropdownMenuItem(value: null, child: Text('Kein Event'))
-          ],
-          onChanged: (val) {},
-        ),
-      );
+  Widget _dropdown(T? selected) {
+    if (items.isEmpty && action == null) {
+      return Text(emptyText, style: const TextStyle(color: Colors.grey));
     }
-
-    final safeValue =
-        events.any((e) => (e['eventID'] ?? e['id']) == selectedEventID)
-            ? selectedEventID
-            : null;
-
     return DropdownButtonHideUnderline(
       child: DropdownButton<String>(
         isExpanded: true,
-        value: safeValue,
-        hint: const Text('Kein Event'),
+        value: selected == null ? null : idOf(selected),
+        hint: Text(hint),
         items: [
-          const DropdownMenuItem(value: null, child: Text('Kein Event')),
-          ...events.map((e) => DropdownMenuItem(
-                value: (e['eventID'] ?? e['id']) as String,
-                child: Text(e['name'] ?? 'Unbekannt'),
-              )),
+          if (noneOption != null)
+            DropdownMenuItem(value: null, child: Text(noneOption!)),
+          for (final item in items)
+            DropdownMenuItem(value: idOf(item), child: Text(textOf(item))),
+          if (action != null)
+            DropdownMenuItem(
+              value: _actionValue,
+              child: Row(
+                children: [
+                  const Icon(Icons.add, size: 18),
+                  const SizedBox(width: 8),
+                  Text(action!.label,
+                      style: const TextStyle(fontStyle: FontStyle.italic)),
+                ],
+              ),
+            ),
         ],
-        onChanged: onChanged,
+        onChanged: (value) =>
+            value == _actionValue ? action!.onTap() : onChanged(value),
       ),
     );
   }

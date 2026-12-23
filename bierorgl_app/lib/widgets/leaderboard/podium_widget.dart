@@ -255,11 +255,11 @@ class PodiumSession extends StatelessWidget {
   Widget build(BuildContext context) {
     return PodiumWidget<Session>(
       entries: entries,
-      getTitle: (s) => s.username ?? 'Unbekannt',
+      getTitle: (s) => s.userDisplayName ?? 'Unbekannt',
       getValueText: (s) => LeaderboardFormatter.formatDurationMS(s.durationMS),
       getSubtitle: (s) => LeaderboardFormatter.formatRunsSubtitle(s),
       getInitial: (s) {
-        final name = s.username ?? 'Unbekannt';
+        final name = s.userDisplayName ?? 'Unbekannt';
         return name.isNotEmpty ? name[0].toUpperCase() : '?';
       },
     );

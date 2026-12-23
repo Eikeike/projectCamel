@@ -1,47 +1,43 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../models/leaderboard.dart';
+import '../../models/volume_filter.dart';
 import '../../providers.dart';
+import '../../providers/leaderboard_filters_provider.dart';
 
-class LeaderboardFilterBar extends StatelessWidget {
+/// Filter chips above the leaderboard (sort, users, volume, event).
+class LeaderboardFilterBar extends ConsumerWidget {
+  const LeaderboardFilterBar({super.key, required this.isRunsTab});
+
+  /// The sort chip is only shown on the runs tab.
   final bool isRunsTab;
-  final bool hasActiveFilters;
-  final String selectedSortOrder;
-  final Set<String> selectedUserIDs;
-  final VolumeFilter selectedVolume;
-  final String selectedEventID;
-  final List<Map<String, dynamic>> allUsers;
-  final List<Map<String, dynamic>> allEvents;
-  final VoidCallback onResetFilters;
-  final Function(String) onSortChanged;
-  final Function(String) onUserSelectionChanged;
-  final Function(VolumeFilter) onVolumeChanged;
-  final Function(String) onEventChanged;
 
-  const LeaderboardFilterBar({
-    super.key,
-    required this.isRunsTab,
-    required this.hasActiveFilters,
-    required this.selectedSortOrder,
-    required this.selectedUserIDs,
-    required this.selectedVolume,
-    required this.selectedEventID,
-    required this.allUsers,
-    required this.allEvents,
-    required this.onResetFilters,
-    required this.onSortChanged,
-    required this.onUserSelectionChanged,
-    required this.onVolumeChanged,
-    required this.onEventChanged,
-  });
+  static const _sortOptions = [
+    LeaderboardSort.fastest,
+    LeaderboardSort.slowest,
+    LeaderboardSort.newest,
+  ];
 
   @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colorScheme = theme.colorScheme;
+  Widget build(BuildContext context, WidgetRef ref) {
+    final filters = ref.watch(leaderboardFiltersProvider);
+    final notifier = ref.read(leaderboardFiltersProvider.notifier);
+    // Choices update live when a sync brings new users/events.
+    final users = ref.watch(usersProvider).asData?.value ?? const [];
+    final events = ref.watch(allEventsProvider).asData?.value ?? const [];
+    final colorScheme = Theme.of(context).colorScheme;
 
-    final sortKey = GlobalKey<PopupMenuButtonState>();
-    final volumeKey = GlobalKey<PopupMenuButtonState>();
-    final eventKey = GlobalKey<PopupMenuButtonState>();
-    final userKey = GlobalKey<PopupMenuButtonState>();
+    final userLabel = switch (filters.userIDs.length) {
+      0 => 'Nutzer',
+      1 => users
+              .where((u) => u.id == filters.userIDs.first)
+              .firstOrNull
+              ?.displayName ??
+          'Unbekannt',
+      final n => '$n Nutzer',
+    };
+    final selectedEvent =
+        events.where((e) => e.id == filters.eventID).firstOrNull;
 
     return Container(
       width: double.infinity,
@@ -50,21 +46,24 @@ class LeaderboardFilterBar extends StatelessWidget {
         color: colorScheme.surface,
         border: Border(
           bottom: BorderSide(
-            color: colorScheme.outlineVariant.withOpacity(0.5),
-          ),
+              color: colorScheme.outlineVariant.withValues(alpha: 0.5)),
         ),
       ),
       child: SingleChildScrollView(
         scrollDirection: Axis.horizontal,
         child: Row(
           children: [
-            // Sort Filter (Only visible on 'Runs' tab)
             if (isRunsTab) ...[
-              _buildSortDropdown(
-                context: context,
-                key: sortKey,
-                selectedSortOrder: selectedSortOrder,
-                onSelected: onSortChanged,
+              _MenuChip<LeaderboardSort>(
+                tooltip: 'Sortierung',
+                icon: Icons.sort,
+                label: filters.sort.label,
+                active: true,
+                items: [
+                  for (final s in _sortOptions)
+                    _checkItem(context, s, s.label, s == filters.sort),
+                ],
+                onSelected: notifier.setSort,
               ),
               const SizedBox(width: 8),
               SizedBox(
@@ -73,47 +72,58 @@ class LeaderboardFilterBar extends StatelessWidget {
               ),
               const SizedBox(width: 8),
             ],
-
-            // User Filter
-            _buildMultiSelectUserFilter(
-              context: context,
-              key: userKey,
-              selectedUserIDs: selectedUserIDs,
-              allUsers: allUsers,
-              onSelected: onUserSelectionChanged,
+            _MenuChip<String>(
+              tooltip: 'Nutzer wählen',
+              icon: Icons.group,
+              label: userLabel,
+              active: filters.userIDs.isNotEmpty,
+              onClear: notifier.clearUsers,
+              items: [
+                for (final u in users)
+                  CheckedPopupMenuItem(
+                    value: u.id,
+                    checked: filters.userIDs.contains(u.id),
+                    child: Text(u.displayName),
+                  ),
+              ],
+              onSelected: notifier.toggleUser,
             ),
             const SizedBox(width: 8),
-
-            // Volume Filter
-            _buildVolumeFilter(
-              context: context,
-              key: volumeKey,
-              selectedVolume: selectedVolume,
-              onSelected: onVolumeChanged,
+            _MenuChip<VolumeFilter>(
+              tooltip: 'Volumen filtern',
+              icon: Icons.local_drink,
+              label: filters.volume == VolumeFilter.all
+                  ? 'Volumen'
+                  : filters.volume.label,
+              active: filters.volume != VolumeFilter.all,
+              onClear: () => notifier.setVolume(VolumeFilter.all),
+              items: [
+                for (final v in VolumeFilter.values)
+                  _checkItem(context, v, v.label, v == filters.volume),
+              ],
+              onSelected: notifier.setVolume,
             ),
             const SizedBox(width: 8),
-
-            // Event Filter
-            _buildSingleSelectFilter(
-              context: context,
-              key: eventKey,
-              label: 'Event',
-              currentValue: selectedEventID,
-              items: allEvents.map((e) => e['eventID'].toString()).toList(),
-              displayMap: {
-                for (var e in allEvents)
-                  e['eventID'].toString(): (e['name'] as String?) ?? 'Event'
-              },
+            _MenuChip<String>(
+              tooltip: 'Event filtern',
               icon: Icons.event,
-              onSelected: onEventChanged,
+              label: filters.eventID == null
+                  ? 'Event'
+                  : (selectedEvent?.name ?? 'Event'),
+              active: filters.eventID != null,
+              onClear: () => notifier.setEvent(null),
+              items: [
+                for (final e in events)
+                  _checkItem(context, e.id, e.name.isNotEmpty ? e.name : 'Event',
+                      e.id == filters.eventID),
+              ],
+              onSelected: notifier.setEvent,
             ),
-
-            // Reset Button
-            if (hasActiveFilters)
+            if (filters.hasActive)
               Padding(
                 padding: const EdgeInsets.only(left: 8),
                 child: IconButton.filledTonal(
-                  onPressed: onResetFilters,
+                  onPressed: notifier.reset,
                   icon: const Icon(Icons.refresh),
                   tooltip: 'Filter zurücksetzen',
                   visualDensity: VisualDensity.compact,
@@ -125,256 +135,79 @@ class LeaderboardFilterBar extends StatelessWidget {
     );
   }
 
-  static Widget _buildSortDropdown({
-    required BuildContext context,
-    required GlobalKey<PopupMenuButtonState> key,
-    required String selectedSortOrder,
-    required Function(String) onSelected,
-  }) {
-    return PopupMenuButton<String>(
-      key: key,
-      tooltip: 'Sortierung',
-      onSelected: onSelected,
-      itemBuilder: (context) => [
-        _buildPopupItem(
-          context,
-          'Schnellste zuerst',
-          selectedSortOrder == 'Schnellste zuerst',
-        ),
-        _buildPopupItem(
-          context,
-          'Langsamste zuerst',
-          selectedSortOrder == 'Langsamste zuerst',
-        ),
-        _buildPopupItem(
-          context,
-          'Neueste zuerst',
-          selectedSortOrder == 'Neueste zuerst',
-        ),
-      ],
-      offset: const Offset(0, 45),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-      child: InputChip(
-        label: Text(selectedSortOrder),
-        avatar: const Icon(Icons.sort, size: 18),
-        selected: true,
-        showCheckmark: false,
-        onPressed: () => key.currentState?.showButtonMenu(),
-        deleteIcon: const Icon(Icons.arrow_drop_down, size: 18),
-        onDeleted: () => key.currentState?.showButtonMenu(),
-      ),
-    );
-  }
-
-  static Widget _buildVolumeFilter({
-    required BuildContext context,
-    required GlobalKey<PopupMenuButtonState> key,
-    required VolumeFilter selectedVolume,
-    required Function(VolumeFilter) onSelected,
-  }) {
-    final isActive = selectedVolume != VolumeFilter.all;
-
-    return PopupMenuButton<VolumeFilter>(
-      key: key,
-      tooltip: 'Volumen filtern',
-      onSelected: onSelected,
-      itemBuilder: (context) => [
-        _buildVolumePopupItem(context, VolumeFilter.all, selectedVolume),
-        _buildVolumePopupItem(context, VolumeFilter.koelsch, selectedVolume),
-        _buildVolumePopupItem(context, VolumeFilter.l033, selectedVolume),
-        _buildVolumePopupItem(context, VolumeFilter.l05, selectedVolume),
-      ],
-      offset: const Offset(0, 45),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-      child: InputChip(
-        label: Text(
-            isActive ? _volumeFilterDisplayName(selectedVolume) : 'Volumen'),
-        avatar: isActive ? null : const Icon(Icons.local_drink, size: 18),
-        selected: isActive,
-        showCheckmark: false,
-        deleteIcon: Icon(
-          isActive ? Icons.close : Icons.arrow_drop_down,
-          size: 18,
-        ),
-        onDeleted: () {
-          if (isActive)
-            onSelected(VolumeFilter.all);
-          else
-            key.currentState?.showButtonMenu();
-        },
-        onPressed: () => key.currentState?.showButtonMenu(),
-      ),
-    );
-  }
-
-  static String _volumeFilterDisplayName(VolumeFilter filter) {
-    return switch (filter) {
-      VolumeFilter.all => 'Alle',
-      VolumeFilter.koelsch => 'Kölsch',
-      VolumeFilter.l033 => '0,33 L',
-      VolumeFilter.l05 => '0,5 L',
-    };
-  }
-
-  static PopupMenuItem<VolumeFilter> _buildVolumePopupItem(
-    BuildContext context,
-    VolumeFilter filter,
-    VolumeFilter selectedFilter,
-  ) {
+  /// A menu entry that is bold with a check mark when [selected].
+  static PopupMenuItem<T> _checkItem<T>(
+      BuildContext context, T value, String text, bool selected) {
     final colorScheme = Theme.of(context).colorScheme;
-    final isSelected = filter == selectedFilter;
-    final text = _volumeFilterDisplayName(filter);
-
-    return PopupMenuItem<VolumeFilter>(
-      value: filter,
+    return PopupMenuItem<T>(
+      value: value,
       child: Row(
         children: [
           Expanded(
             child: Text(
               text,
               style: TextStyle(
-                fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
-                color: isSelected ? colorScheme.primary : null,
+                fontWeight: selected ? FontWeight.bold : FontWeight.normal,
+                color: selected ? colorScheme.primary : null,
               ),
             ),
           ),
-          if (isSelected)
-            Icon(Icons.check, color: colorScheme.primary, size: 20),
+          if (selected) Icon(Icons.check, color: colorScheme.primary, size: 20),
         ],
       ),
     );
   }
+}
 
-  static Widget _buildSingleSelectFilter({
-    required BuildContext context,
-    required GlobalKey<PopupMenuButtonState> key,
-    required String label,
-    required String currentValue,
-    required List<String> items,
-    required Map<String, String> displayMap,
-    required IconData icon,
-    required Function(String) onSelected,
-  }) {
-    final bool isActive = currentValue != 'Alle';
+/// A chip that opens a popup menu. While [active] and clearable (an
+/// [onClear] is given) its trailing icon clears the filter instead.
+class _MenuChip<T> extends StatefulWidget {
+  const _MenuChip({
+    required this.tooltip,
+    required this.icon,
+    required this.label,
+    required this.items,
+    required this.onSelected,
+    this.active = false,
+    this.onClear,
+  });
 
-    return PopupMenuButton<String>(
-      key: key,
-      tooltip: '$label filtern',
-      onSelected: onSelected,
-      itemBuilder: (context) => items.map((val) {
-        return _buildPopupItem(
-          context,
-          displayMap[val] ?? val,
-          currentValue == val,
-          value: val,
-        );
-      }).toList(),
+  final String tooltip;
+  final IconData icon;
+  final String label;
+  final bool active;
+  final VoidCallback? onClear;
+  final List<PopupMenuEntry<T>> items;
+  final ValueChanged<T> onSelected;
+
+  @override
+  State<_MenuChip<T>> createState() => _MenuChipState<T>();
+}
+
+class _MenuChipState<T> extends State<_MenuChip<T>> {
+  final _menuKey = GlobalKey<PopupMenuButtonState<T>>();
+
+  void _open() => _menuKey.currentState?.showButtonMenu();
+
+  @override
+  Widget build(BuildContext context) {
+    final clearable = widget.active && widget.onClear != null;
+    return PopupMenuButton<T>(
+      key: _menuKey,
+      tooltip: widget.tooltip,
+      onSelected: widget.onSelected,
+      itemBuilder: (_) => widget.items,
       offset: const Offset(0, 45),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       child: InputChip(
-        label: Text(
-          isActive ? (displayMap[currentValue] ?? currentValue) : label,
-        ),
-        avatar: isActive ? null : Icon(icon, size: 18),
-        selected: isActive,
+        label: Text(widget.label),
+        avatar: clearable ? null : Icon(widget.icon, size: 18),
+        selected: widget.active,
         showCheckmark: false,
-        deleteIcon: Icon(
-          isActive ? Icons.close : Icons.arrow_drop_down,
-          size: 18,
-        ),
-        onDeleted: () {
-          if (isActive)
-            onSelected('Alle');
-          else
-            key.currentState?.showButtonMenu();
-        },
-        onPressed: () => key.currentState?.showButtonMenu(),
-      ),
-    );
-  }
-
-  static Widget _buildMultiSelectUserFilter({
-    required BuildContext context,
-    required GlobalKey<PopupMenuButtonState> key,
-    required Set<String> selectedUserIDs,
-    required List<Map<String, dynamic>> allUsers,
-    required Function(String) onSelected,
-  }) {
-    final int count = selectedUserIDs.length;
-    final bool isActive = count > 0;
-
-    String labelText = 'Nutzer';
-    if (count == 1) {
-      final uid = selectedUserIDs.first;
-      final user = allUsers.firstWhere((u) => u['userID'].toString() == uid,
-          orElse: () => <String, dynamic>{});
-      labelText = (user['username'] as String?) ?? 'Unbekannt';
-    } else if (count > 1) {
-      labelText = '$count Nutzer';
-    }
-
-    return PopupMenuButton<String>(
-      key: key,
-      tooltip: 'Nutzer wählen',
-      onSelected: onSelected,
-      itemBuilder: (context) => allUsers.map((u) {
-        final id = u['userID'].toString();
-        final name = (u['username'] as String?) ?? 'Unbekannt';
-        return CheckedPopupMenuItem<String>(
-          value: id,
-          checked: selectedUserIDs.contains(id),
-          child: Text(name),
-        );
-      }).toList(),
-      offset: const Offset(0, 45),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-      child: InputChip(
-        label: Text(labelText),
-        avatar: isActive ? null : const Icon(Icons.group, size: 18),
-        selected: isActive,
-        showCheckmark: false,
-        deleteIcon: Icon(
-          isActive ? Icons.close : Icons.arrow_drop_down,
-          size: 18,
-        ),
-        onDeleted: () {
-          if (isActive) {
-            // Reset signal will be handled by parent
-            for (final id in selectedUserIDs.toList()) {
-              onSelected(id);
-            }
-          } else {
-            key.currentState?.showButtonMenu();
-          }
-        },
-        onPressed: () => key.currentState?.showButtonMenu(),
-      ),
-    );
-  }
-
-  static PopupMenuItem<String> _buildPopupItem(
-    BuildContext context,
-    String text,
-    bool isSelected, {
-    String? value,
-  }) {
-    final colorScheme = Theme.of(context).colorScheme;
-    return PopupMenuItem<String>(
-      value: value ?? text,
-      child: Row(
-        children: [
-          Expanded(
-            child: Text(
-              text,
-              style: TextStyle(
-                fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
-                color: isSelected ? colorScheme.primary : null,
-              ),
-            ),
-          ),
-          if (isSelected)
-            Icon(Icons.check, color: colorScheme.primary, size: 20),
-        ],
+        deleteIcon:
+            Icon(clearable ? Icons.close : Icons.arrow_drop_down, size: 18),
+        onDeleted: clearable ? widget.onClear : _open,
+        onPressed: _open,
       ),
     );
   }

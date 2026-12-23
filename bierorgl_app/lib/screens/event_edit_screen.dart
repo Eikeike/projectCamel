@@ -7,7 +7,6 @@ import 'package:uuid/uuid.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:intl/intl.dart';
 import 'package:project_camel/models/event.dart';
-import 'package:project_camel/models/session.dart';
 import 'package:project_camel/providers.dart';
 import 'package:project_camel/screens/new_session_screen.dart';
 import 'package:project_camel/widgets/session_list.dart';

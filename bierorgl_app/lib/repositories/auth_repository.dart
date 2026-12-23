@@ -3,7 +3,7 @@ import 'package:dio/dio.dart';
 import 'package:jwt_decoder/jwt_decoder.dart';
 import 'package:project_camel/auth/token_storage.dart';
 import 'package:project_camel/core/constants.dart';
-import 'package:project_camel/services/auto_sync_controller.dart';
+import 'package:project_camel/services/api_client.dart';
 
 /// Outcome of a token refresh attempt.
 enum RefreshResult {
@@ -18,7 +18,16 @@ enum RefreshResult {
   rejected,
 }
 
-class AuthRepository {
+/// Without timeouts a dead connection hangs forever, and since only one sync
+/// runs at a time, a hung sync would block every later one.
+BaseOptions _apiOptions() => BaseOptions(
+      baseUrl: AppConstants.apiBaseUrl,
+      connectTimeout: const Duration(seconds: 15),
+      sendTimeout: const Duration(seconds: 30),
+      receiveTimeout: const Duration(seconds: 30),
+    );
+
+class AuthRepository implements ApiClient {
   final Dio _dio;
   final Dio _authDio;
   final TokenStorage _storage;
@@ -34,9 +43,8 @@ class AuthRepository {
     Dio? dio,
     Dio? authDio,
   })  : _storage = storage ?? createTokenStorage(),
-        _dio = dio ?? Dio(BaseOptions(baseUrl: AppConstants.apiBaseUrl)),
-        _authDio =
-            authDio ?? Dio(BaseOptions(baseUrl: AppConstants.apiBaseUrl)) {
+        _dio = dio ?? Dio(_apiOptions()),
+        _authDio = authDio ?? Dio(_apiOptions()) {
     _dio.interceptors.add(
       InterceptorsWrapper(
         onRequest: (options, handler) async {
@@ -263,18 +271,22 @@ class AuthRepository {
     await _storage.delete('refresh_token');
   }
 
+  @override
   Future<Response> get(String path, {Map<String, dynamic>? queryParameters}) {
     return _dio.get(path, queryParameters: queryParameters);
   }
 
+  @override
   Future<Response> post(String path, {dynamic data}) {
     return _dio.post(path, data: data);
   }
 
+  @override
   Future<Response> put(String path, {dynamic data}) {
     return _dio.put(path, data: data);
   }
 
+  @override
   Future<Response> delete(String path, {dynamic data}) {
     return _dio.delete(path, data: data);
   }

@@ -1,0 +1,94 @@
+import 'dart:async';
+
+import 'package:project_camel/core/constants.dart';
+import 'package:project_camel/models/user.dart';
+import 'package:project_camel/services/database_helper.dart';
+import 'package:sqflite/sqflite.dart';
+import 'package:uuid/uuid.dart';
+
+/// The local User table: real users (synced from the server) and guests
+/// (created in-app, uploaded via /api/guests/).
+class UserRepository {
+  UserRepository(this._db, this._bus, {this.onLocalChange});
+
+  final DatabaseHelper _db;
+  final StreamController<DbTopic> _bus;
+
+  /// Called after a local write that needs uploading.
+  final void Function()? onLocalChange;
+
+  Future<List<User>> getUsers() async {
+    final db = await _db.database;
+    final rows = await db.query(
+      'User',
+      where: 'localDeletedAt IS NULL',
+      orderBy: 'isGuest, COALESCE(username, firstname) COLLATE NOCASE',
+    );
+    return rows.map(User.fromDb).toList();
+  }
+
+  Future<User?> getUserById(String userID) async {
+    final db = await _db.database;
+    final rows = await db.query('User',
+        where: 'userID = ?', whereArgs: [userID], limit: 1);
+    return rows.isEmpty ? null : User.fromDb(rows.first);
+  }
+
+  /// Creates a guest locally; it is uploaded on the next sync.
+  Future<String> insertGuest(String firstName) async {
+    final db = await _db.database;
+    final guest = User(
+      id: const Uuid().v4(),
+      firstName: firstName,
+      // Placeholder until the server's username arrives via sync. Guests are
+      // displayed by first name, so this is never shown.
+      username: 'gast_${firstName.toLowerCase().replaceAll(' ', '_')}',
+      isGuest: true,
+    );
+    await db.insert('User', {
+      ...guest.toDb(),
+      'syncStatus': SyncStatus.pendingCreate.value,
+    });
+    _bus.add(DbTopic.users);
+    onLocalChange?.call();
+    return guest.id;
+  }
+
+  Future<List<User>> getPendingGuests() async {
+    final db = await _db.database;
+    final rows = await db.query('User',
+        where: 'isGuest = 1 AND syncStatus = ?',
+        whereArgs: [SyncStatus.pendingCreate.value]);
+    return rows.map(User.fromDb).toList();
+  }
+
+  Future<void> markSynced(String userID) async {
+    final db = await _db.database;
+    await db.update('User', {'syncStatus': SyncStatus.synced.value},
+        where: 'userID = ?', whereArgs: [userID]);
+  }
+
+  /// Applies a user from the sync feed.
+  Future<void> upsertFromServer(
+    Map<String, dynamic> data, {
+    DatabaseExecutor? executor,
+  }) async {
+    final db = executor ?? await _db.database;
+    await upsertRow(db, 'User', 'userID', {
+      ...User.fromServer(data).toDb(),
+      'localDeletedAt': null,
+      'syncStatus': SyncStatus.synced.value,
+    });
+  }
+
+  /// Applies a user deletion from the sync feed. Their runs stay, shown as
+  /// "Gelöschter Nutzer". The server sends those run updates itself; this
+  /// also covers runs it hard-deleted before it started doing that.
+  Future<void> deleteFromServer(String userID,
+      {DatabaseExecutor? executor}) async {
+    final db = executor ?? await _db.database;
+    await db.update('Session', {'userID': null},
+        where: 'userID = ?', whereArgs: [userID]);
+    await db.delete('User', where: 'userID = ?', whereArgs: [userID]);
+  }
+}

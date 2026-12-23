@@ -5,7 +5,6 @@ import 'dart:typed_data';
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:project_camel/auth/token_storage.dart';
-import 'package:project_camel/core/constants.dart';
 import 'package:project_camel/repositories/auth_repository.dart';
 
 class MemoryStorage implements TokenStorage {

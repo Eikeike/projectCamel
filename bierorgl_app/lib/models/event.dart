@@ -1,4 +1,4 @@
-import 'package:meta/meta.dart';
+import 'package:flutter/foundation.dart';
 
 @immutable
 class Event {
@@ -20,84 +20,62 @@ class Event {
     this.longitude,
   });
 
-  Event copyWith({
-    String? id,
-    String? name,
-    String? description,
-    DateTime? dateFrom,
-    DateTime? dateTo,
-    double? latitude,
-    double? longitude,
-  }) {
-    return Event(
-      id: id ?? this.id,
-      name: name ?? this.name,
-      description: description ?? this.description,
-      dateFrom: dateFrom ?? this.dateFrom,
-      dateTo: dateTo ?? this.dateTo,
-      latitude: latitude ?? this.latitude,
-      longitude: longitude ?? this.longitude,
-    );
-  }
+  static DateTime? _parseDate(Object? value) =>
+      value is String && value.isNotEmpty ? DateTime.tryParse(value) : null;
 
-  factory Event.fromDb(Map<String, dynamic> map) {
-    DateTime? parseDate(String? value) {
-      if (value == null) return null;
-      try {
-        return DateTime.parse(value);
-      } catch (_) {
-        return null;
-      }
-    }
+  /// From a row of the local Event table.
+  factory Event.fromDb(Map<String, dynamic> row) => Event(
+        id: row['eventID'] as String,
+        name: row['name'] as String? ?? '',
+        description: row['description'] as String?,
+        dateFrom: _parseDate(row['dateFrom']),
+        dateTo: _parseDate(row['dateTo']),
+        latitude: (row['latitude'] as num?)?.toDouble(),
+        longitude: (row['longitude'] as num?)?.toDouble(),
+      );
 
-    return Event(
-      id: map['eventID'] as String,
-      name: map['name'] as String? ?? '',
-      description: map['description'] as String?,
-      dateFrom: parseDate(map['dateFrom'] as String?),
-      dateTo: parseDate(map['dateTo'] as String?),
-      latitude: (map['latitude'] as num?)?.toDouble(),
-      longitude: (map['longitude'] as num?)?.toDouble(),
-    );
-  }
+  /// Columns of the local Event table (without sync bookkeeping).
+  Map<String, dynamic> toDb() => {
+        'eventID': id,
+        'name': name,
+        'description': description,
+        // UTC, like Session.startedAt. Display code calls .toLocal().
+        'dateFrom': dateFrom?.toUtc().toIso8601String(),
+        'dateTo': dateTo?.toUtc().toIso8601String(),
+        'latitude': latitude,
+        'longitude': longitude,
+      };
 
-  Map<String, dynamic> toDb() {
-    return {
-      'eventID': id,
-      'name': name,
-      'description': description,
-      'dateFrom': dateFrom?.toIso8601String(),
-      'dateTo': dateTo?.toIso8601String(),
-      'latitude': latitude,
-      'longitude': longitude,
-    };
-  }
-
+  /// From an API/sync payload.
   factory Event.fromServer(Map<String, dynamic> json) {
-    DateTime? parseDate(dynamic value) {
-      if (value == null) return null;
-      if (value is String && value.isNotEmpty) {
-        try {
-          return DateTime.parse(value);
-        } catch (_) {
-          return null;
-        }
-      }
-      return null;
+    final id = json['id'];
+    if (id is! String || id.isEmpty) {
+      throw ArgumentError('event without id: $json');
     }
-
     return Event(
-      id: (json['id'] ?? '') as String,
-      name: (json['name'] ?? '') as String,
+      id: id,
+      name: (json['name'] as String?) ?? '',
       description: json['description'] as String?,
-      dateFrom: parseDate(json['date_from']),
-      dateTo: parseDate(json['date_to']),
+      dateFrom: _parseDate(json['date_from']),
+      dateTo: _parseDate(json['date_to']),
       latitude: (json['latitude'] as num?)?.toDouble(),
       longitude: (json['longitude'] as num?)?.toDouble(),
     );
   }
+
+  /// The API payload (counterpart of [Event.fromServer]).
+  Map<String, dynamic> toServer() => {
+        'id': id,
+        'name': name,
+        'description': description,
+        'date_from': dateFrom?.toUtc().toIso8601String(),
+        'date_to': dateTo?.toUtc().toIso8601String(),
+        'latitude': latitude,
+        'longitude': longitude,
+      };
 }
 
+/// How often a user drank at an event (profile "most visited").
 class EventStats {
   final String eventId;
   final String eventName;

@@ -106,22 +106,19 @@ class _SessionScreenState extends ConsumerState<SessionScreen> {
       final notifier = ref.read(sessionStateProvider.notifier);
 
       if (s != null) {
-        // --- KORREKTUR START ---
-        // Wir übergeben direkt das Volumen der Session an initData,
-        // statt 0 zu übergeben und es später zu überschreiben.
-        // Fallback auf 500 (oder 0), falls null.
-        final int startVolume = s.volumeML ?? 500;
-        notifier.initData(startVolume);
-
-        if (s.userID != null) notifier.selectUser(s.userID!);
-        if (s.eventID != null) notifier.selectEvent(s.eventID!);
-        // setVolume ist hier nicht mehr nötig, da initData das schon erledigt hat
-        // --- KORREKTUR ENDE ---
+        // Existing run: the form shows exactly its values (also resets
+        // unsaved edits on "Abbrechen").
+        notifier.init(
+          volumeML: s.volumeML,
+          userID: s.userID,
+          eventID: s.eventID,
+        );
       } else {
-        // Neue Session Werte
-        final suggestedVol =
-            SessionCalculatorService.suggestVolume(widget.calculatedVolumeML);
-        notifier.initData(suggestedVol);
+        // New run: nothing preselected except the suggested volume.
+        notifier.init(
+          volumeML:
+              SessionCalculatorService.suggestVolume(widget.calculatedVolumeML),
+        );
         _getCurrentLocation();
       }
     });
@@ -214,11 +211,11 @@ class _SessionScreenState extends ConsumerState<SessionScreen> {
         volumeML: state.selectedVolumeML,
         name: _nameController.text.isNotEmpty ? _nameController.text : null,
         description: widget.session?.description,
-        // Koordinaten vom lokalen State nehmen
-        latitude: _selectedLocation?.latitude ?? 0.0,
-        longitude: _selectedLocation?.longitude ?? 0.0,
+        // No location picked -> null (not 0,0, which is a real place).
+        latitude: _selectedLocation?.latitude,
+        longitude: _selectedLocation?.longitude,
         startedAt: widget.session?.startedAt ?? DateTime.now(),
-        userID: state.selectedUserID ?? '',
+        userID: state.selectedUserID,
         eventID: state.selectedEventID,
         durationMS: _effectiveDurationMS,
         valuesJSON: widget.session != null
@@ -229,9 +226,7 @@ class _SessionScreenState extends ConsumerState<SessionScreen> {
             : widget.calibrationFactor?.toInt(),
       );
 
-      await ref
-          .read(sessionRepositoryProvider)
-          .saveSessionForSync(session, isEditing: widget.session != null);
+      await ref.read(sessionRepositoryProvider).saveSessionForSync(session);
 
       if (!mounted) return;
 
@@ -256,7 +251,7 @@ class _SessionScreenState extends ConsumerState<SessionScreen> {
             .showSnackBar(SnackBar(content: Text('Fehler: $e')));
       }
     } finally {
-      notifier.setSaving(false);
+      if (mounted) notifier.setSaving(false);
     }
   }
 
@@ -360,7 +355,7 @@ class _SessionScreenState extends ConsumerState<SessionScreen> {
               selectedUserID: state.selectedUserID,
               isEditing: _isEditing,
               onChanged: (id) =>
-                  ref.read(sessionStateProvider.notifier).selectUser(id!),
+                  ref.read(sessionStateProvider.notifier).selectUser(id),
               onAddGuest: () => _showAddGuestDialog(ref),
             ),
 
@@ -385,9 +380,9 @@ class _SessionScreenState extends ConsumerState<SessionScreen> {
               events: state.events,
               selectedEventID: state.selectedEventID,
               isEditing: _isEditing,
-              onChanged: (id) => ref
-                  .read(sessionStateProvider.notifier)
-                  .selectEvent(id ?? 'Kein Event ausgewählt'),
+              // null = "Kein Event" (a run without an event).
+              onChanged: (id) =>
+                  ref.read(sessionStateProvider.notifier).selectEvent(id),
             ),
 
             const SizedBox(height: sectionGap), // Großer Abstand
@@ -729,11 +724,17 @@ class _SessionScreenState extends ConsumerState<SessionScreen> {
               child: const Text('Abbrechen')),
           ElevatedButton(
             onPressed: () async {
-              if (controller.text.isNotEmpty) {
+              if (controller.text.trim().isEmpty) return;
+              try {
                 await ref
                     .read(sessionStateProvider.notifier)
                     .addGuest(controller.text);
                 if (context.mounted) Navigator.pop(context);
+              } catch (e) {
+                if (context.mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                      content: Text('Gast konnte nicht angelegt werden: $e')));
+                }
               }
             },
             child: const Text('Hinzufügen'),

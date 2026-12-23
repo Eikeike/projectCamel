@@ -1,14 +1,15 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:uuid/uuid.dart';
-import '../services/database_helper.dart';
+import 'package:project_camel/models/event.dart';
+import 'package:project_camel/models/user.dart';
+import 'package:project_camel/providers.dart';
 
-/// ----------------------
-/// STATE MODEL
-/// ----------------------
+/// Form state of the "save/edit run" screen (SessionScreen).
 class SessionState {
-  final List<Map<String, dynamic>> users;
-  final List<Map<String, dynamic>> events;
+  final List<User> users;
+  final List<Event> events;
   final String? selectedUserID;
+
+  /// Null means "no event", which is a valid choice.
   final String? selectedEventID;
   final int selectedVolumeML;
   final bool isSaving;
@@ -22,111 +23,78 @@ class SessionState {
     this.isSaving = false,
   });
 
+  static const _unset = Object();
+
+  /// Pass `null` explicitly to clear [selectedUserID] / [selectedEventID].
   SessionState copyWith({
-    List<Map<String, dynamic>>? users,
-    List<Map<String, dynamic>>? events,
-    String? selectedUserID,
-    String? selectedEventID,
+    List<User>? users,
+    List<Event>? events,
+    Object? selectedUserID = _unset,
+    Object? selectedEventID = _unset,
     int? selectedVolumeML,
     bool? isSaving,
   }) {
     return SessionState(
       users: users ?? this.users,
       events: events ?? this.events,
-      selectedUserID: selectedUserID ?? this.selectedUserID,
-      selectedEventID: selectedEventID ?? this.selectedEventID,
+      selectedUserID: selectedUserID == _unset
+          ? this.selectedUserID
+          : selectedUserID as String?,
+      selectedEventID: selectedEventID == _unset
+          ? this.selectedEventID
+          : selectedEventID as String?,
       selectedVolumeML: selectedVolumeML ?? this.selectedVolumeML,
       isSaving: isSaving ?? this.isSaving,
     );
   }
 }
 
-/// ----------------------
-/// NOTIFIER
-/// ----------------------
 class SessionStateNotifier extends Notifier<SessionState> {
-  final _dbService = SessionDbService();
-
   @override
   SessionState build() => const SessionState();
 
-  /// Initiale Daten laden
-  Future<void> initData(int suggestedVolume) async {
-    final users = await _dbService.loadUsers();
-    final events = await _dbService.loadEvents();
-
-    state = state.copyWith(
-      users: users,
-      events: events,
-      selectedVolumeML: suggestedVolume,
+  /// Sets the whole form (new run: only [volumeML]; existing run: its
+  /// values) and loads the user/event choices. Fields not given are cleared,
+  /// so nothing carries over from a run shown earlier.
+  Future<void> init({
+    required int volumeML,
+    String? userID,
+    String? eventID,
+  }) async {
+    state = SessionState(
+      users: state.users,
+      events: state.events,
+      selectedVolumeML: volumeML,
+      selectedUserID: userID,
+      selectedEventID: eventID,
     );
+    final users = await ref.read(userRepositoryProvider).getUsers();
+    final events = await ref.read(eventRepositoryProvider).getAllEvents();
+    if (!ref.mounted) return;
+    state = state.copyWith(users: users, events: events);
   }
 
-  /// Gast hinzufügen
+  /// Creates a guest and selects them.
   Future<void> addGuest(String name) async {
     final trimmed = name.trim();
     if (trimmed.isEmpty) return;
 
-    await _dbService.saveUser(trimmed);
-
-    final updatedUsers = await _dbService.loadUsers();
-
-    final newGuest = updatedUsers.firstWhere(
-      (u) => u['name'] == trimmed,
-      orElse: () => <String, dynamic>{},
-    );
-
-    state = state.copyWith(
-      users: updatedUsers,
-      selectedUserID: newGuest['userID'],
-    );
+    final repo = ref.read(userRepositoryProvider);
+    final guestID = await repo.insertGuest(trimmed);
+    final users = await repo.getUsers();
+    if (!ref.mounted) return;
+    state = state.copyWith(users: users, selectedUserID: guestID);
   }
 
-  /// Formular Setter
-  void selectUser(String id) => state = state.copyWith(selectedUserID: id);
-  void selectEvent(String id) => state = state.copyWith(selectedEventID: id);
+  void selectUser(String? id) => state = state.copyWith(selectedUserID: id);
+  void selectEvent(String? id) => state = state.copyWith(selectedEventID: id);
   void setVolume(int ml) => state = state.copyWith(selectedVolumeML: ml);
   void setSaving(bool value) => state = state.copyWith(isSaving: value);
-
-  /// Session speichern
-  Future<void> commitSession(Map<String, dynamic> data, bool isEditing) async {
-    await _dbService.commitSession(data, isEditing);
-  }
-
-  /// State zurücksetzen nach speichern/verwerfen
-  void reset() {
-    state = const SessionState();
-  }
 }
 
-/// ----------------------
-/// PROVIDER
-/// ----------------------
+/// autoDispose: every SessionScreen starts from a clean form instead of
+/// inheriting the user/event of the run shown before.
 final sessionStateProvider =
-    NotifierProvider<SessionStateNotifier, SessionState>(
+    NotifierProvider.autoDispose<SessionStateNotifier, SessionState>(
   SessionStateNotifier.new,
 );
-
-/// ----------------------
-/// DB SERVICE
-/// ----------------------
-class SessionDbService {
-  final DatabaseHelper _dbHelper = DatabaseHelper();
-
-  Future<List<Map<String, dynamic>>> loadUsers() => _dbHelper.getUsers();
-  Future<List<Map<String, dynamic>>> loadEvents() => _dbHelper.getEvents();
-
-  Future<void> saveUser(String name) async {
-    final newId = const Uuid().v4();
-    await _dbHelper.insertUser({
-      'userID': newId,
-      'name': name,
-      'username': 'gast_${name.toLowerCase().replaceAll(' ', '_')}',
-      'eMail': 'gast@bierorgl.de',
-    });
-  }
-
-  Future<void> commitSession(Map<String, dynamic> data, bool isEditing) async {
-    await _dbHelper.saveSessionForSync(data, isEditing: isEditing);
-  }
-}

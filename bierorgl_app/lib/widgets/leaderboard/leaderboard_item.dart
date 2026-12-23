@@ -105,11 +105,11 @@ class LeaderboardItemSession extends StatelessWidget {
       rank: rank,
       entry: session,
       onTap: onTap,
-      getTitle: (s) => s.username ?? s.userRealName ?? 'Unbekannt',
+      getTitle: (s) => s.userDisplayName ?? 'Unbekannt',
       getSubtitle: (s) => LeaderboardFormatter.formatRunsSubtitle(s),
       getTrailing: (s) => LeaderboardFormatter.formatDurationMS(s.durationMS),
       getInitial: (s) {
-        final name = s.username ?? s.userRealName ?? 'Unbekannt';
+        final name = s.userDisplayName ?? 'Unbekannt';
         return name.isNotEmpty ? name[0].toUpperCase() : '?';
       },
     );

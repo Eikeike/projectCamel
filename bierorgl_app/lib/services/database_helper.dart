@@ -1,41 +1,94 @@
-import 'package:project_camel/core/constants.dart';
-import 'package:sqflite/sqflite.dart';
-import 'package:path/path.dart';
-import 'package:uuid/uuid.dart';
-import 'package:project_camel/models/event.dart';
 import 'dart:async';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'package:flutter/foundation.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:path/path.dart';
+import 'package:project_camel/core/constants.dart';
+import 'package:project_camel/core/environment.dart';
+import 'package:sqflite/sqflite.dart';
+
+/// Opens the local SQLite database and owns its schema and the Metadata
+/// table. Reading and writing User/Event/Session lives in the repositories
+/// (lib/repositories/). See SYNC.md for the rules those writes follow.
 class DatabaseHelper {
-  static final DatabaseHelper _instance = DatabaseHelper._internal();
-  static Database? _database;
+  static final DatabaseHelper _instance = DatabaseHelper._(null);
 
   factory DatabaseHelper() => _instance;
-  DatabaseHelper._internal();
+
+  DatabaseHelper._(this._path);
+
+  /// A separate database, e.g. `inMemoryDatabasePath` with sqflite_common_ffi.
+  @visibleForTesting
+  DatabaseHelper.forTesting(String path) : this._(path);
+
+  static const schemaVersion = 4;
+
+  final String? _path;
+  Database? _database;
+  Future<Database>? _opening;
 
   Future<Database> get database async {
     if (_database != null) return _database!;
-    _database = await _initDatabase();
-    return _database!;
+    // Concurrent first callers share one open() instead of racing.
+    return _opening ??= _open().then((db) => _database = db);
   }
 
-  Future<Database> _initDatabase() async {
-    String path = join(await getDatabasesPath(), 'bierorglDB.db');
+  Future<void> close() async {
+    final db = await _opening;
+    await db?.close();
+    _database = null;
+    _opening = null;
+  }
 
-    // Prüfen, ob die Datei existiert, BEVOR sqflite sie öffnet
-    bool exists = await databaseExists(path);
-    print("DATABASE DEBUG: Pfad ist $path");
-    print("DATABASE DEBUG: Existiert die Datei? $exists");
-
-    return await openDatabase(
+  Future<Database> _open() async {
+    // One database per environment: rows recorded against dev must never be
+    // uploaded to prod. Prod keeps the original name (existing installs).
+    final path = _path ??
+        join(await getDatabasesPath(),
+            'bierorglDB${AppEnvironment.storageSuffix}.db');
+    return openDatabase(
       path,
-      version: 1,
+      version: schemaVersion,
       onCreate: _onCreate,
+      onUpgrade: _onUpgrade,
     );
   }
 
+  // --- SCHEMA ---
+  //
+  // To change the schema: bump [schemaVersion], add the change to _onCreate
+  // (fresh installs) AND add an `if (oldVersion < N)` step to _onUpgrade
+  // (existing installs). Never edit an existing upgrade step.
+
+  Future<void> _onUpgrade(Database db, int oldVersion, int newVersion) async {
+    if (oldVersion < 2) {
+      // v2: guest users (created in-app, uploaded via /api/guests/)
+      await db.execute(
+          'ALTER TABLE User ADD COLUMN isGuest INTEGER NOT NULL DEFAULT 0');
+    }
+    if (oldVersion < 3) {
+      // v3: localRev lets the sync tell whether a row was edited while its
+      // upload was in flight (see SYNC.md).
+      await db.execute(
+          'ALTER TABLE Event ADD COLUMN localRev INTEGER NOT NULL DEFAULT 0');
+      await db.execute(
+          'ALTER TABLE Session ADD COLUMN localRev INTEGER NOT NULL DEFAULT 0');
+      await _createIndexes(db);
+      // Picking "Kein Event" used to store this text as the event id. The
+      // server rejects it, so those runs never uploaded. Repair them.
+      await db.execute(
+          "UPDATE Session SET eventID = NULL WHERE eventID = 'Kein Event ausgewählt'");
+    }
+    if (oldVersion < 4) {
+      // v4: sync epoch and full resync (see SYNC.md, "Full resync").
+      await db.execute('ALTER TABLE Metadata ADD COLUMN syncEpoch TEXT');
+      await db.execute('ALTER TABLE Metadata ADD COLUMN resyncPending '
+          'INTEGER NOT NULL DEFAULT 0');
+      await _createResyncSeen(db);
+    }
+  }
+
   Future<void> _onCreate(Database db, int version) async {
-    // 1. USER TABELLE
     await db.execute('''
       CREATE TABLE User (
         userID TEXT PRIMARY KEY,
@@ -44,12 +97,12 @@ class DatabaseHelper {
         username TEXT,
         eMail TEXT,
         bio TEXT,
+        isGuest INTEGER NOT NULL DEFAULT 0,
         localDeletedAt TEXT,
         syncStatus TEXT
       )
     ''');
 
-    // 2. EVENT TABELLE
     await db.execute('''
       CREATE TABLE Event (
         eventID TEXT PRIMARY KEY,
@@ -60,11 +113,14 @@ class DatabaseHelper {
         latitude REAL,
         longitude REAL,
         localDeletedAt TEXT,
-        syncStatus TEXT
+        syncStatus TEXT,
+        localRev INTEGER NOT NULL DEFAULT 0
       )
     ''');
 
-    // 3. SESSION TABELLE
+    // No FOREIGN KEY constraints on purpose: the server is the source of
+    // truth, and sync can briefly deliver a run before its user/event (or
+    // after their deletion). Queries LEFT JOIN instead.
     await db.execute('''
       CREATE TABLE Session (
         sessionID TEXT PRIMARY KEY,
@@ -81,471 +137,153 @@ class DatabaseHelper {
         calibrationFactor INTEGER,
         localDeletedAt TEXT,
         syncStatus TEXT,
-        FOREIGN KEY (userID) REFERENCES User (userID) ON DELETE CASCADE,
-        FOREIGN KEY (eventID) REFERENCES Event (eventID) ON DELETE CASCADE
+        localRev INTEGER NOT NULL DEFAULT 0
       )
     ''');
+    await _createIndexes(db);
 
-    // 4. METADATA TABELLE
     await db.execute('''
       CREATE TABLE Metadata (
         dbSequence INTEGER DEFAULT 0,
-        loggedInUserID TEXT
+        loggedInUserID TEXT,
+        syncEpoch TEXT,
+        resyncPending INTEGER NOT NULL DEFAULT 0
       )
     ''');
-
-    await db.insert('Metadata', {
-      'dbSequence': 0,
-      'loggedInUserID': null,
-    });
-
-    print("DATABASE CREATED: Finales Schema erstellt.");
+    await db.insert('Metadata', {'dbSequence': 0, 'loggedInUserID': null});
+    await _createResyncSeen(db);
   }
 
-  // --- CRUD METHODEN ---
-
-  Future<int> insertUser(Map<String, dynamic> user) async {
-    Database db = await database;
-    return await db.insert('User', user);
+  /// Ids the running full resync has received (see [finishResync]).
+  Future<void> _createResyncSeen(Database db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS ResyncSeen (
+        type TEXT NOT NULL,
+        id TEXT NOT NULL,
+        PRIMARY KEY (type, id)
+      )
+    ''');
   }
 
-  Future<int> insertEvent(Map<String, dynamic> event) async {
-    Database db = await database;
-    return await db.insert('Event', event);
+  Future<void> _createIndexes(Database db) async {
+    await db.execute(
+        'CREATE INDEX IF NOT EXISTS idx_session_user ON Session (userID)');
+    await db.execute(
+        'CREATE INDEX IF NOT EXISTS idx_session_event ON Session (eventID)');
   }
 
-  Future<int> insertSession(Map<String, dynamic> session) async {
-    Database db = await database;
-    return await db.insert('Session', session);
-  }
-
-  //Löschen? und alles in eigene repos auslagern
-  Future<List<Map<String, dynamic>>> getEvents() async {
-    Database db = await database;
-    return await db.query('Event',
-        where: 'localDeletedAt IS NULL', orderBy: 'dateFrom DESC');
-  }
-
-  Future<List<Map<String, dynamic>>> getUsers() async {
-    Database db = await database;
-    return await db.query('User', where: 'localDeletedAt IS NULL');
-  }
-
-  // --- PROFILE & USER HELPERS ---
-
-  Future<Map<String, dynamic>?> getUserByID(String userID) async {
-    Database db = await database;
-    var res = await db.query('User', where: 'userID = ?', whereArgs: [userID]);
-    return res.isNotEmpty ? res.first : null;
-  }
-
-  Future<List<Map<String, dynamic>>> getUserStats(String userID,
-      {int? volumeML}) async {
-    Database db = await database;
-    if (volumeML != null) {
-      return await db.query('Session',
-          where: 'userID = ? AND volumeML = ? AND localDeletedAt IS NULL',
-          whereArgs: [userID, volumeML]);
-    }
-    return await db.query('Session',
-        where: 'userID = ? AND localDeletedAt IS NULL', whereArgs: [userID]);
-  }
-
-  Future<Map<String, dynamic>?> getMostFrequentEvent(String userID) async {
-    Database db = await database;
-    var res = await db.rawQuery('''
-      SELECT e.name, COUNT(s.sessionID) as count, SUM(s.volumeML) as totalVol
-      FROM Session s
-      JOIN Event e ON s.eventID = e.eventID
-      WHERE s.userID = ? AND s.localDeletedAt IS NULL
-      GROUP BY s.eventID
-      ORDER BY count DESC
-      LIMIT 1
-    ''', [userID]);
-    return res.isNotEmpty ? res.first : null;
-  }
-
-  Future<List<Map<String, dynamic>>> getHistory(String userID) async {
-    Database db = await database;
-    return await db.rawQuery('''
-      SELECT s.*, e.name as eventName
-      FROM Session s
-      LEFT JOIN Event e ON s.eventID = e.eventID
-      WHERE s.userID = ? AND s.localDeletedAt IS NULL
-      ORDER BY s.startedAt DESC
-    ''', [userID]);
-  }
-
-  // --- METADATA HELPERS ---
+  // --- METADATA ---
 
   Future<void> updateLoggedInUser(String? userID) async {
-    Database db = await database;
+    final db = await database;
     await db.update('Metadata', {'loggedInUserID': userID});
   }
 
-  Future<String?> getLoggedInUserID() async {
-    Database db = await database;
-    final List<Map<String, dynamic>> res = await db.query('Metadata');
-    return res.isNotEmpty ? res.first['loggedInUserID'] as String? : null;
-  }
-
-  // --- LEADERBOARD LOGIK ---
-
-  Future<List<Map<String, dynamic>>> getLeaderboardData({
-    String? userID,
-    int? volumeML,
-    String? eventID,
-    String sortBy = 'Schnellste zuerst',
-  }) async {
-    final db = await database;
-    String query = '''
-      SELECT s.*, u.username, (u.firstname || ' ' || u.lastname) as userRealName, e.name as eventName
-      FROM Session s
-      JOIN User u ON s.userID = u.userID
-      LEFT JOIN Event e ON s.eventID = e.eventID
-      WHERE s.localDeletedAt IS NULL
-    ''';
-
-    List<dynamic> args = [];
-    if (userID != null && userID != 'Alle') {
-      query += ' AND s.userID = ?';
-      args.add(userID);
-    }
-    if (volumeML != null) {
-      query += ' AND s.volumeML = ?';
-      args.add(volumeML);
-    }
-    if (eventID != null && eventID != 'Alle') {
-      query += ' AND s.eventID = ?';
-      args.add(eventID);
-    }
-
-    if (sortBy == 'Schnellste zuerst') {
-      query += ' ORDER BY s.durationMS ASC';
-    } else if (sortBy == 'Langsamste zuerst') {
-      query += ' ORDER BY s.durationMS DESC';
-    } else {
-      query += ' ORDER BY s.startedAt DESC';
-    }
-
-    return await db.rawQuery(query, args);
-  }
-
-  // Hilfsmethoden für Leaderboard-Aggregationen
-  Future<List<Map<String, dynamic>>> getLeaderboardAverage() async {
-    final db = await database;
-    return await db.rawQuery('''
-      SELECT u.username, (u.firstname || ' ' || u.lastname) as userRealName,
-      AVG(CAST(s.durationMS AS FLOAT) / (CAST(s.volumeML AS FLOAT) / 1000.0)) as avgValue
-      FROM Session s
-      JOIN User u ON s.userID = u.userID
-      WHERE s.localDeletedAt IS NULL
-      GROUP BY s.userID
-      ORDER BY avgValue ASC
-    ''');
-  }
-
-  Future<List<Map<String, dynamic>>> getLeaderboardCount() async {
-    final db = await database;
-    return await db.rawQuery('''
-      SELECT u.username, (u.firstname || ' ' || u.lastname) as userRealName,
-      COUNT(s.sessionID) as avgValue
-      FROM Session s
-      JOIN User u ON s.userID = u.userID
-      WHERE s.localDeletedAt IS NULL
-      GROUP BY s.userID
-      ORDER BY avgValue DESC
-    ''');
-  }
-
-  Future<List<Map<String, dynamic>>> getLeaderboardTotalVolume() async {
-    final db = await database;
-    return await db.rawQuery('''
-      SELECT u.username, (u.firstname || ' ' || u.lastname) as userRealName,
-      SUM(s.volumeML) as avgValue
-      FROM Session s
-      JOIN User u ON s.userID = u.userID
-      WHERE s.localDeletedAt IS NULL
-      GROUP BY s.userID
-      ORDER BY avgValue DESC
-    ''');
-  }
-
-  // --- DEBUG HILFE ---
-  Future<void> debugPrintTable(String tableName) async {
-    try {
-      Database db = await database;
-      final List<Map<String, dynamic>> maps = await db.query(tableName);
-      print("DEBUG: [$tableName] - ${maps.length} Zeilen");
-      for (var row in maps) print(row.toString());
-    } catch (e) {
-      print("Fehler beim Debug-Print: $e");
-    }
-  }
-
-// --- Tims Sync Methoden ---
-
-  Future<int> getCurrentDbSequence() async {
-    final db = await database;
-
-    final rows = await db.query(
-      'Metadata',
-      columns: ['dbSequence'],
-      limit: 1,
-    );
-
+  /// The sync cursor: the highest ChangeLog seq applied locally.
+  Future<int> getCurrentDbSequence({DatabaseExecutor? executor}) async {
+    final db = executor ?? await database;
+    final rows = await db.query('Metadata', columns: ['dbSequence'], limit: 1);
     if (rows.isEmpty) {
       await db.insert('Metadata', {'dbSequence': 0});
       return 0;
     }
-
-    final value = rows.first['dbSequence'];
-
-    if (value is int) return value;
-    if (value is num) return value.toInt();
-
-    return 0;
+    return (rows.first['dbSequence'] as num?)?.toInt() ?? 0;
   }
 
-  Future<int> setDbSequence(int newValue, {DatabaseExecutor? executor}) async {
-    final db = executor ?? await database;
+  Future<void> setDbSequence(int newValue, {DatabaseExecutor? executor}) =>
+      _setMetadata({'dbSequence': newValue}, executor: executor);
 
-    final rows = await db.query('Metadata', limit: 1);
-    if (rows.isEmpty) {
-      await db.insert('Metadata', {'dbSequence': newValue});
-    } else {
-      await db.update(
-        'Metadata',
-        {'dbSequence': newValue},
-      );
-    }
-
-    return newValue;
-  }
-
-  Future<void> upsertUserFromServer(
-    Map<String, dynamic> data, {
-    DatabaseExecutor? executor,
-  }) async {
-    final db = executor ?? await database;
-
-    final row = <String, dynamic>{
-      'userID': data['id'],
-      'firstname': data['first_name'],
-      'lastname': data['last_name'],
-      'username': data['username'],
-      'eMail': data['email'],
-      'bio': data['bio'],
-      'localDeletedAt': null,
-      'syncStatus': SyncStatus.synced.value,
-    };
-
-    await db.insert(
-      'User',
-      row,
-      conflictAlgorithm: ConflictAlgorithm.replace,
-    );
-  }
-
-  Future<void> markEventSynced(String eventID) async {
-    final db = await database;
-    await db.update(
-      'Event',
-      {'syncStatus': SyncStatus.synced.value},
-      where: 'eventID = ?',
-      whereArgs: [eventID],
-    );
-  }
-
-  Future<void> markSessionSynced(String sessionID) async {
-    final db = await database;
-    await db.update(
-      'Session',
-      {'syncStatus': SyncStatus.synced.value},
-      where: 'sessionID = ?',
-      whereArgs: [sessionID],
-    );
-  }
-
-  Future<int> syncDeleteUserById(String userID,
+  Future<void> _setMetadata(Map<String, Object?> values,
       {DatabaseExecutor? executor}) async {
     final db = executor ?? await database;
-    return await db.delete(
-      'User',
-      where: 'userID = ?',
-      whereArgs: [userID],
-    );
+    final updated = await db.update('Metadata', values);
+    if (updated == 0) await db.insert('Metadata', values);
   }
 
-  Future<int> syncDeleteEventById(String eventID,
-      {DatabaseExecutor? executor}) async {
-    final db = executor ?? await database;
-    return await db.delete(
-      'Event',
-      where: 'eventID = ?',
-      whereArgs: [eventID],
-    );
+  // --- FULL RESYNC ---
+  //
+  // When the server answers a pull with `reset`, the local copy can't be
+  // continued (other database, cleaned-up feed). We then pull everything
+  // from cursor 0 and afterwards drop synced rows the server didn't send.
+  // Nothing is deleted up front, so screens keep their data meanwhile and an
+  // interrupted resync simply continues on the next sync.
+
+  /// The epoch of the feed our cursor belongs to; null until the server
+  /// first sends one.
+  Future<String?> getSyncEpoch() async {
+    final rows = await (await database)
+        .query('Metadata', columns: ['syncEpoch'], limit: 1);
+    return rows.isEmpty ? null : rows.first['syncEpoch'] as String?;
   }
 
-  Future<int> syncDeleteSessionById(String sessionID,
-      {DatabaseExecutor? executor}) async {
-    final db = executor ?? await database;
-    return await db.delete(
-      'Session',
-      where: 'sessionID = ?',
-      whereArgs: [sessionID],
-    );
+  Future<void> setSyncEpoch(String epoch, {DatabaseExecutor? executor}) =>
+      _setMetadata({'syncEpoch': epoch}, executor: executor);
+
+  Future<bool> isResyncPending() async {
+    final rows = await (await database)
+        .query('Metadata', columns: ['resyncPending'], limit: 1);
+    return rows.isNotEmpty && rows.first['resyncPending'] == 1;
   }
 
-  Future<int> saveEventForSync(Map<String, dynamic> event) async {
-    final db = await database;
-    String eventID = event['eventID'] as String? ?? const Uuid().v4();
-
-    final existingRows = await db.query(
-      'Event',
-      where: 'eventID = ?',
-      whereArgs: [eventID],
-      limit: 1,
-    );
-
-    final row = <String, dynamic>{
-      'eventID': eventID,
-      'name': event['name'],
-      'description': event['description'],
-      'dateFrom': event['dateFrom'],
-      'dateTo': event['dateTo'],
-      'latitude': event['latitude'],
-      'longitude': event['longitude'],
-      'localDeletedAt': null,
-    };
-
-    if (existingRows.isEmpty) {
-      row['syncStatus'] = SyncStatus.pendingCreate.value;
-
-      return await db.insert('Event', row);
-    } else {
-      final existing = existingRows.first;
-      final currentStatus = existing['syncStatus'] as String?;
-      final isStillLocalOnly = currentStatus == SyncStatus.pendingCreate.value;
-      row['syncStatus'] = isStillLocalOnly
-          ? SyncStatus.pendingCreate.value
-          : SyncStatus.pendingUpdate.value;
-
-      return await db.update(
-        'Event',
-        row,
-        where: 'eventID = ?',
-        whereArgs: [eventID],
-      );
-    }
+  /// Starts a full resync against the feed [epoch]: cursor back to 0.
+  Future<void> startResync(String epoch) async {
+    await (await database).transaction((txn) async {
+      await txn.delete('ResyncSeen');
+      await _setMetadata(
+          {'dbSequence': 0, 'syncEpoch': epoch, 'resyncPending': 1},
+          executor: txn);
+    });
   }
 
-  Future<int> saveSessionForSync(Map<String, dynamic> session,
-      {bool isEditing = false}) async {
-    final db = await database;
-    String sessionID = session['sessionID'] as String? ?? const Uuid().v4();
-    print(
-        "DEBUG_ML (database_helper): saveSessionForSync aufgerufen für sessionID $sessionID. isEditing: $isEditing");
+  /// Records that the running resync received [type]/[id] from the server.
+  Future<void> markSeenInResync(DatabaseExecutor txn, String type, String id) =>
+      txn.insert('ResyncSeen', {'type': type, 'id': id},
+          conflictAlgorithm: ConflictAlgorithm.ignore);
 
-    final row = <String, dynamic>{
-      'sessionID': sessionID,
-      'volumeML': (session['volumeML'] as num?)?.toInt(),
-      'name': session['name'],
-      'description': session['description'],
-      'latitude': (session['latitude'] as num?)?.toDouble(),
-      'longitude': (session['longitude'] as num?)?.toDouble(),
-      'startedAt': session['startedAt'],
-      'userID': session['userID'],
-      'eventID': session['eventID'],
-      'durationMS': (session['durationMS'] as num?)?.toInt(),
-      'valuesJSON': session['valuesJSON']?.toString(),
-      'calibrationFactor': (session['calibrationFactor'] as num?)?.toInt(),
-      'localDeletedAt': null,
-    };
-
-    if (!isEditing) {
-      // Immer PENDING_CREATE, wenn es eine neue Session vom Trichter ist
-      row['syncStatus'] = SyncStatus.pendingCreate.value;
-      print(
-          "DEBUG_ML (database_helper): Neue Session wird erstellt. Status: ${row['syncStatus']}.");
-      print("DEBUG_ML (database_helper): Schreibe in DB: $row");
-      return await db.insert('Session', row,
-          conflictAlgorithm: ConflictAlgorithm.replace);
-    } else {
-      // Wenn wir im Bearbeitungsmodus sind, prüfen wir den bestehenden Status
-      final existingRows = await db.query(
-        'Session',
-        where: 'sessionID = ?',
-        whereArgs: [sessionID],
-        limit: 1,
-      );
-
-      if (existingRows.isEmpty) {
-        // Sollte nicht passieren im Bearbeitungsmodus, aber als Fallback
-        row['syncStatus'] = SyncStatus.pendingCreate.value;
-        print(
-            "DEBUG_ML (database_helper): Bearbeitungsmodus, aber Session nicht gefunden. Erstelle sie neu. Status: ${row['syncStatus']}.");
-        print("DEBUG_ML (database_helper): Schreibe in DB: $row");
-        return await db.insert('Session', row);
+  /// Ends a full resync: deletes synced rows the server didn't send, i.e.
+  /// rows that no longer exist there. Rows with unsent local changes stay.
+  /// Returns the number of deleted rows.
+  Future<int> finishResync() async {
+    var deleted = 0;
+    await (await database).transaction((txn) async {
+      for (final (table, idColumn, type) in const [
+        ('Session', 'sessionID', 'session'),
+        ('Event', 'eventID', 'event'),
+        ('User', 'userID', 'user'),
+      ]) {
+        deleted += await txn.delete(table,
+            where: 'syncStatus = ? AND $idColumn NOT IN '
+                '(SELECT id FROM ResyncSeen WHERE type = ?)',
+            whereArgs: [SyncStatus.synced.value, type]);
       }
-
-      final existing = existingRows.first;
-      final currentStatus = existing['syncStatus'] as String?;
-      print(
-          "DEBUG_ML (database_helper): Bestehende Session gefunden. Aktueller syncStatus: $currentStatus");
-
-      // Wenn sie noch nie gesynct wurde, bleibt sie PENDING_CREATE
-      if (currentStatus == SyncStatus.pendingCreate.value) {
-        row['syncStatus'] = SyncStatus.pendingCreate.value;
-      } else {
-        // Ansonsten wird sie auf PENDING_UPDATE gesetzt
-        row['syncStatus'] = SyncStatus.pendingUpdate.value;
-      }
-
-      print(
-          "DEBUG_ML (database_helper): Session wird aktualisiert. Neuer Status: ${row['syncStatus']}.");
-      print("DEBUG_ML (database_helper): Schreibe in DB: $row");
-      return await db.update(
-        'Session',
-        row,
-        where: 'sessionID = ?',
-        whereArgs: [sessionID],
-      );
-    }
-  }
-
-  Future<void> markEventAsDeleted(String eventID) async {
-    final db = await database;
-    final nowIso = DateTime.now().toIso8601String();
-
-    await db.update(
-      'Event',
-      {
-        'localDeletedAt': nowIso,
-        'syncStatus': SyncStatus.pendingDelete.value,
-      },
-      where: 'eventID = ?',
-      whereArgs: [eventID],
-    );
-  }
-
-  Future<void> markSessionAsDeleted(String sessionID) async {
-    final db = await database;
-    final nowIso = DateTime.now().toIso8601String();
-
-    await db.update(
-      'Session',
-      {
-        'localDeletedAt': nowIso,
-        'syncStatus': SyncStatus.pendingDelete.value,
-      },
-      where: 'sessionID = ?',
-      whereArgs: [sessionID],
-    );
+      await txn.delete('ResyncSeen');
+      await _setMetadata({'resyncPending': 0}, executor: txn);
+    });
+    return deleted;
   }
 }
 
-// change bus:
+/// Insert [row], or update the existing row with the same [idColumn].
+///
+/// Use this instead of `ConflictAlgorithm.replace`: REPLACE deletes the old
+/// row first, which resets columns missing from [row] (like localRev) and
+/// would fire ON DELETE CASCADE if foreign keys were ever enabled.
+Future<void> upsertRow(
+  DatabaseExecutor db,
+  String table,
+  String idColumn,
+  Map<String, Object?> row,
+) async {
+  final updated = await db.update(table, row,
+      where: '$idColumn = ?', whereArgs: [row[idColumn]]);
+  if (updated == 0) await db.insert(table, row);
+}
+
+// --- CHANGE BUS ---
+//
+// Repositories add a topic after every write; StreamProviders re-run their
+// query when their topic fires.
+
 enum DbTopic { events, sessions, users, metadata, all }
 
 final dbChangeBusProvider = Provider<StreamController<DbTopic>>((ref) {
@@ -554,28 +292,25 @@ final dbChangeBusProvider = Provider<StreamController<DbTopic>>((ref) {
   return controller;
 });
 
-// evtl später debounce hinzufügen?
 Stream<T> watchQuery<T>({
   required Stream<DbTopic> bus,
   required DbTopic topic,
   required Future<T> Function() query,
-}) async* {
-  yield await query();
-  await for (final _ in bus.where((t) => t == topic || t == DbTopic.all)) {
-    yield await query();
-  }
-}
+}) =>
+    watchQueryMulti(bus: bus, topics: {topic}, query: query);
 
+/// Emits [query]'s result now and after every change to one of [topics].
+/// A failing query emits an error but keeps watching, so the screen
+/// recovers on the next change instead of staying broken.
 Stream<T> watchQueryMulti<T>({
   required Stream<DbTopic> bus,
   required Set<DbTopic> topics,
   required Future<T> Function() query,
 }) async* {
-  yield await query();
-
+  yield* Stream.fromFuture(query());
   await for (final t in bus) {
     if (t == DbTopic.all || topics.contains(t)) {
-      yield await query();
+      yield* Stream.fromFuture(query());
     }
   }
 }

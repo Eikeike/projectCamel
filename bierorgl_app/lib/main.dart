@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:project_camel/services/auto_sync_controller.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 // --- PROJEKT IMPORTS ---
@@ -14,9 +13,14 @@ import 'screens/device_selection_screen.dart';
 
 // Core & Theme Imports
 import 'theme/theme_provider.dart';
+import 'core/environment.dart';
 import 'core/color_constants.dart'; // WICHTIG: Deine neuen Farben
 
 void main() async {
+  // 0. Falsch konfigurierten Build sofort stoppen (APP_ENV, siehe README)
+  AppEnvironment.validate();
+  debugPrint('APP_ENV=${AppEnvironment.current.name} -> ${AppEnvironment.baseUrl}');
+
   // 1. Flutter Engine initialisieren
   WidgetsFlutterBinding.ensureInitialized();
 
@@ -143,9 +147,20 @@ class AuthGate extends ConsumerStatefulWidget {
 class _AuthGateState extends ConsumerState<AuthGate> {
   late final ProviderSubscription<AuthState> _authSub;
 
+  // Sync when the app comes back to the foreground: picks up friends' runs
+  // and retries uploads that failed while offline.
+  late final AppLifecycleListener _lifecycle = AppLifecycleListener(
+    onResume: () {
+      if (ref.read(authControllerProvider).isAuthenticated) {
+        ref.read(autoSyncControllerProvider).triggerSyncNow();
+      }
+    },
+  );
+
   @override
   void initState() {
     super.initState();
+    _lifecycle; // create the listener
 
     _authSub =
         ref.listenManual<AuthState>(authControllerProvider, (prev, next) {
@@ -179,6 +194,7 @@ class _AuthGateState extends ConsumerState<AuthGate> {
 
   @override
   void dispose() {
+    _lifecycle.dispose();
     _authSub.close();
     super.dispose();
   }

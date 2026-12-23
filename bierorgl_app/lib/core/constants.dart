@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'color_constants.dart'; // Import der neuen Datei
+import 'environment.dart';
 
 class AppConstants {
-  static const apiBaseUrl = 'https://dev.trichter.biertrinkenistgesund.de';
+  /// Set per build via APP_ENV, see [AppEnvironment] and the README.
+  static const apiBaseUrl = AppEnvironment.baseUrl;
   static const loginPath = '/api/auth/login/';
   static const registerPath = '/api/auth/registration/';
   static const tokenRefreshPath = '/api/auth/token/refresh/';
@@ -23,13 +25,13 @@ class AppConstants {
   // --- UI KONFIGURATION ---
   // Wir definieren die Liste hier, damit sie nicht im UI-Code liegt.
   // Das macht den SettingsScreen viel schlanker.
-  static const List<Map<String, dynamic>> themeOptions = [
-    {'name': 'Ocean', 'seed': AppColorConstants.ocean},
-    {'name': 'Nature', 'seed': AppColorConstants.nature},
-    {'name': 'Cherry', 'seed': AppColorConstants.cherry},
-    {'name': 'Royal', 'seed': AppColorConstants.royal},
-    {'name': 'Sunset', 'seed': AppColorConstants.sunset},
-    {'name': 'Coffee', 'seed': AppColorConstants.coffee},
+  static const List<({String name, Color seed})> themeOptions = [
+    (name: 'Ocean', seed: AppColorConstants.ocean),
+    (name: 'Nature', seed: AppColorConstants.nature),
+    (name: 'Cherry', seed: AppColorConstants.cherry),
+    (name: 'Royal', seed: AppColorConstants.royal),
+    (name: 'Sunset', seed: AppColorConstants.sunset),
+    (name: 'Coffee', seed: AppColorConstants.coffee),
   ];
 }
 
@@ -41,7 +43,24 @@ enum SyncStatus {
 
   final String value;
   const SyncStatus(this.value);
+
+  /// The status stored in a `syncStatus` column; null/unknown = synced.
+  static SyncStatus fromValue(Object? value) =>
+      values.firstWhere((s) => s.value == value, orElse: () => synced);
+
+  bool get isPending => this != synced;
 }
+
+/// A local row waiting to be uploaded: the item, what to do with it, and
+/// the revision that is being uploaded (see SYNC.md).
+typedef Pending<T> = ({T item, SyncStatus status, int rev});
+
+/// Reads the sync columns of a Session/Event row.
+Pending<T> pendingFromRow<T>(Map<String, dynamic> row, T item) => (
+      item: item,
+      status: SyncStatus.fromValue(row['syncStatus']),
+      rev: (row['localRev'] as num?)?.toInt() ?? 0,
+    );
 
 abstract class BleConstants {
   // --- UUIDs ---

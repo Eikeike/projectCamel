@@ -1,430 +1,167 @@
 import 'dart:async';
 
 import 'package:project_camel/core/constants.dart';
-import 'package:project_camel/services/database_helper.dart';
+import 'package:project_camel/models/leaderboard.dart';
 import 'package:project_camel/models/session.dart';
+import 'package:project_camel/models/user.dart';
+import 'package:project_camel/repositories/synced_table.dart';
+import 'package:project_camel/services/database_helper.dart';
 import 'package:sqflite/sqflite.dart';
-import 'package:uuid/uuid.dart';
 
-enum LeaderboardSort { fastest, slowest, newest, oldest }
+/// SELECT columns + joins shared by every query that returns full runs.
+const _sessionSelect = '''
+  SELECT s.*, e.name AS eventName, $userDisplayNameSql AS userDisplayName
+  FROM Session s
+  LEFT JOIN Event e ON e.eventID = s.eventID
+  LEFT JOIN User u ON u.userID = s.userID
+''';
 
-extension LeaderboardSortSql on LeaderboardSort {
-  String get orderBySql => switch (this) {
+class SessionRepository {
+  SessionRepository(this._db, this._bus, {this.onLocalChange});
+
+  final DatabaseHelper _db;
+  final StreamController<DbTopic> _bus;
+  static const _table = SyncedTable('Session', 'sessionID');
+
+  /// Called after a local write that needs uploading.
+  final void Function()? onLocalChange;
+
+  // --- READ ---
+
+  /// Non-deleted sessions, newest first.
+  Future<List<Session>> getAllSessions() =>
+      _query(where: 's.localDeletedAt IS NULL', orderBy: 's.startedAt DESC');
+
+  Future<Session?> getSessionById(String id) async {
+    final rows = await _query(
+        where: 's.sessionID = ? AND s.localDeletedAt IS NULL', args: [id]);
+    return rows.isEmpty ? null : rows.first;
+  }
+
+  Future<List<Session>> getSessionsByUserID(String userID) => _query(
+        where: 's.userID = ? AND s.localDeletedAt IS NULL',
+        args: [userID],
+        orderBy: 's.startedAt DESC',
+      );
+
+  Future<List<Session>> getSessionsByEventID(String eventID) => _query(
+        where: 's.eventID = ? AND s.localDeletedAt IS NULL',
+        args: [eventID],
+        orderBy: 's.startedAt DESC',
+      );
+
+  Future<List<Session>> _query({
+    required String where,
+    List<Object?> args = const [],
+    String? orderBy,
+  }) async {
+    final db = await _db.database;
+    final sql = StringBuffer(_sessionSelect)..writeln('WHERE $where');
+    if (orderBy != null) sql.writeln('ORDER BY $orderBy');
+    final rows = await db.rawQuery(sql.toString(), args);
+    return rows.map(Session.fromDb).toList(growable: false);
+  }
+
+  // --- LOCAL WRITES (become pending, uploaded by SyncService) ---
+
+  Future<void> saveSessionForSync(Session session) async {
+    await _table.saveLocal(await _db.database, session.toDb());
+    _changed();
+  }
+
+  Future<void> markSessionAsDeleted(String sessionID) async {
+    await _table.markDeletedLocal(await _db.database, sessionID);
+    _changed();
+  }
+
+  void _changed() {
+    _bus.add(DbTopic.sessions);
+    onLocalChange?.call();
+  }
+
+  // --- SYNC ---
+
+  Future<List<Pending<Session>>> getPendingSessions() async {
+    final rows = await _table.pendingRows(await _db.database);
+    return [for (final r in rows) pendingFromRow(r, Session.fromDb(r))];
+  }
+
+  Future<void> markSynced(String sessionID, int rev,
+          {required bool deleted}) async =>
+      _table.markSynced(await _db.database, sessionID, rev, deleted: deleted);
+
+  /// See [SyncedTable.applyFromServer].
+  Future<bool> upsertFromServer(Map<String, dynamic> data,
+          {DatabaseExecutor? executor}) async =>
+      _table.applyFromServer(executor ?? await _db.database, {
+        ...Session.fromServer(data).toDb(),
+        'localDeletedAt': data['deleted_at'] as String?,
+      });
+
+  Future<void> deleteFromServer(String sessionID,
+          {DatabaseExecutor? executor}) async =>
+      _table.deleteFromServer(executor ?? await _db.database, sessionID);
+
+  // --- LEADERBOARD ---
+
+  /// Runs list. Includes runs of deleted users ("Gelöschter Nutzer").
+  Future<List<Session>> getLeaderboardSessions(LeaderboardFilters filters) {
+    final (:where, :args) = _whereFor(filters);
+    return _query(where: where, args: args, orderBy: _orderBy(filters.sort));
+  }
+
+  /// Per-user ranking for [metric]. Runs of deleted users are left out
+  /// (INNER JOIN): one "Gelöschter Nutzer" entry would be misleading.
+  Future<List<AggregatedLeaderboardEntry>> getAggregated(
+      LeaderboardMetric metric, LeaderboardFilters filters) async {
+    final (value, order) = switch (metric) {
+      LeaderboardMetric.avgTime => (
+          // milliseconds per liter, fastest first
+          'AVG(CAST(s.durationMS AS FLOAT) / (CAST(s.volumeML AS FLOAT) / 1000.0))',
+          'ASC'
+        ),
+      LeaderboardMetric.count => ('COUNT(s.sessionID)', 'DESC'),
+      LeaderboardMetric.volume => ('SUM(s.volumeML)', 'DESC'),
+    };
+    final (:where, :args) = _whereFor(filters);
+    final db = await _db.database;
+    final rows = await db.rawQuery('''
+      SELECT s.userID, $userDisplayNameSql AS userDisplayName, $value AS value
+      FROM Session s
+      JOIN User u ON u.userID = s.userID
+      WHERE $where
+      GROUP BY s.userID
+      ORDER BY value $order
+    ''', args);
+    return [
+      for (final (i, row) in rows.indexed)
+        AggregatedLeaderboardEntry.fromDb(row, rank: i + 1),
+    ];
+  }
+
+  static String _orderBy(LeaderboardSort sort) => switch (sort) {
         LeaderboardSort.fastest => 's.durationMS ASC',
         LeaderboardSort.slowest => 's.durationMS DESC',
         LeaderboardSort.newest => 's.startedAt DESC',
         LeaderboardSort.oldest => 's.startedAt ASC',
       };
-}
 
-class SessionRepository {
-  SessionRepository(this._db, this._bus);
-
-  final DatabaseHelper _db;
-  final StreamController<DbTopic> _bus;
-
-  /// non-deleted sessions, newest first
-  Future<List<Session>> getAllSessions() async {
-    final db = await _db.database;
-    final rows = await db.query(
-      'Session',
-      where: 'localDeletedAt IS NULL',
-      orderBy: 'startedAt DESC',
-    );
-    return rows.map(Session.fromSessionRow).toList();
-  }
-
-  Future<Session?> getSessionById(String id) async {
-    final db = await _db.database;
-    final rows = await db.query(
-      'Session',
-      where: 'sessionID = ? AND localDeletedAt IS NULL',
-      whereArgs: [id],
-      limit: 1,
-    );
-    if (rows.isEmpty) return null;
-    return Session.fromSessionRow(rows.first);
-  }
-
-  Future<List<Session>> getSessionsByUserID(String userID) async {
-    final db = await _db.database;
-
-    final rows = await db.rawQuery('''
-      SELECT s.*, e.name AS eventName,  u.username
-      FROM Session s
-      LEFT JOIN Event e ON s.eventID = e.eventID
-      LEFT JOIN User u ON s.userID = u.userID
-      WHERE s.userID = ? 
-        AND s.localDeletedAt IS NULL
-      ORDER BY s.startedAt DESC
-    ''', [userID]);
-
-    return rows.map(Session.fromHistoryRow).toList();
-  }
-
-  Future<List<Session>> getSessionsByEventID(String eventID) async {
-    final db = await _db.database;
-
-    final rows = await db.rawQuery('''
-      SELECT s.*, e.name AS eventName, u.username
-      FROM Session s
-      LEFT JOIN Event e ON s.eventID = e.eventID
-      LEFT JOIN User u ON s.userID = u.userID
-      WHERE s.eventID = ? 
-        AND s.localDeletedAt IS NULL
-      ORDER BY s.startedAt DESC
-    ''', [eventID]);
-
-    return rows.map(Session.fromHistoryRow).toList();
-  }
-
-  Future<void> markSessionAsDeleted(String sessionID) async {
-    final db = await _db.database;
-    final nowIso = DateTime.now().toIso8601String();
-
-    await db.update(
-      'Session',
-      {
-        'localDeletedAt': nowIso,
-        'syncStatus': SyncStatus.pendingDelete.value,
-      },
-      where: 'sessionID = ?',
-      whereArgs: [sessionID],
-    );
-    _bus.add(DbTopic.sessions);
-  }
-
-  Future<List<Map<String, dynamic>>> getPendingSessions() async {
-    final db = await _db.database;
-    return db.query(
-      'Session',
-      where: 'syncStatus IN (?, ?, ?)',
-      whereArgs: [
-        SyncStatus.pendingCreate.value,
-        SyncStatus.pendingUpdate.value,
-        SyncStatus.pendingDelete.value,
-      ],
-    );
-  }
-
-  Future<void> upsertFromServer(
-    Map<String, dynamic> data, {
-    DatabaseExecutor? executor,
-    bool notify = true,
-  }) async {
-    final db = executor ?? await _db.database;
-
-    final session = Session.fromServer(data);
-
-    final row = <String, dynamic>{
-      ...session.toDb(),
-      'localDeletedAt': data[
-          'deleted_at'], // or null if you want to clear local deletions on server upsert
-      'syncStatus': SyncStatus.synced.value,
-    };
-
-    await db.insert(
-      'Session',
-      row,
-      conflictAlgorithm: ConflictAlgorithm.replace,
-    );
-
-    if (notify) {
-      _bus.add(DbTopic.sessions);
-
-      // Only emit events if your UI has event-derived-from-sessions queries
-      // (session counts per event, event “has sessions” state, etc.)
-      if (session.eventID != null) {
-        _bus.add(DbTopic.events);
-      }
-    }
-  }
-
-  Future<void> saveLocalSession(Session session) async {
-    final db = await _db.database;
-    await db.insert(
-      'Session',
-      session.toDb(),
-      conflictAlgorithm: ConflictAlgorithm.replace,
-    );
-    _bus.add(DbTopic.sessions);
-  }
-
-  Future<void> saveSessionForSync(
-    Session session, {
-    bool isEditing = false,
-  }) async {
-    final db = await _db.database;
-    final sessionID = session.id.isNotEmpty ? session.id : const Uuid().v4();
-
-    final row = <String, dynamic>{
-      ...session.toDb(),
-      'sessionID': sessionID,
-      'localDeletedAt': null,
-    };
-
-    if (!isEditing) {
-      row['syncStatus'] = SyncStatus.pendingCreate.value;
-      await db.insert(
-        'Session',
-        row,
-        conflictAlgorithm: ConflictAlgorithm.replace,
-      );
-    }
-
-    final existingRows = await db.query(
-      'Session',
-      where: 'sessionID = ?',
-      whereArgs: [sessionID],
-      limit: 1,
-    );
-
-    if (existingRows.isEmpty) {
-      // Fallback: treat as create
-      row['syncStatus'] = SyncStatus.pendingCreate.value;
-      await db.insert('Session', row);
-    }
-
-    final existing = existingRows.first;
-    final currentStatus = existing['syncStatus'] as String?;
-
-    if (currentStatus == SyncStatus.pendingCreate.value) {
-      row['syncStatus'] = SyncStatus.pendingCreate.value;
-    } else {
-      row['syncStatus'] = SyncStatus.pendingUpdate.value;
-    }
-
-    await db.update(
-      'Session',
-      row,
-      where: 'sessionID = ?',
-      whereArgs: [sessionID],
-    );
-    _bus.add(DbTopic.sessions);
-  }
-
-//Leaderboard
-
-  Future<List<Session>> getLeaderboardSessions({
-    Set<String>? userIDs,
-    int? volumeML,
-    String? eventID,
-    LeaderboardSort sort = LeaderboardSort.fastest,
-    int? limit,
-    int? offset,
-  }) async {
-    final db = await _db.database;
-
-    final where = <String>['s.localDeletedAt IS NULL'];
+  /// WHERE clause for the leaderboard filters on Session aliased `s`.
+  static ({String where, List<Object?> args}) _whereFor(LeaderboardFilters f) {
+    final clauses = ['s.localDeletedAt IS NULL'];
     final args = <Object?>[];
-
-    // Multi-select users: WHERE s.userID IN (?, ?, ...)
-    final normalizedUserIDs =
-        (userIDs ?? {}).where((e) => e.isNotEmpty).toSet();
-    if (normalizedUserIDs.isNotEmpty) {
-      final placeholders = List.filled(normalizedUserIDs.length, '?').join(',');
-      where.add('s.userID IN ($placeholders)');
-      args.addAll(normalizedUserIDs);
+    if (f.userIDs.isNotEmpty) {
+      clauses.add('s.userID IN (${List.filled(f.userIDs.length, '?').join(',')})');
+      args.addAll(f.userIDs);
     }
-
-    if (volumeML != null) {
-      where.add('s.volumeML = ?');
-      args.add(volumeML);
+    if (f.eventID != null) {
+      clauses.add('s.eventID = ?');
+      args.add(f.eventID);
     }
-
-    if (eventID != null && eventID.isNotEmpty) {
-      where.add('s.eventID = ?');
-      args.add(eventID);
+    if (f.volume.ml != null) {
+      clauses.add('s.volumeML = ?');
+      args.add(f.volume.ml);
     }
-
-    final sql = StringBuffer()
-      ..writeln('SELECT')
-      ..writeln('  s.*,')
-      ..writeln('  u.username AS username,')
-      ..writeln("  u.firstname AS firstname,")
-      ..writeln("  u.lastname AS lastname,")
-      ..writeln('  e.name AS eventName')
-      ..writeln('FROM Session s')
-      ..writeln('JOIN User u ON u.userID = s.userID')
-      ..writeln('LEFT JOIN Event e ON e.eventID = s.eventID')
-      ..writeln('WHERE ${where.join(' AND ')}')
-      ..writeln('ORDER BY ${sort.orderBySql}');
-
-    if (limit != null) {
-      sql.writeln('LIMIT ?');
-      args.add(limit);
-      if (offset != null) {
-        sql.writeln('OFFSET ?');
-        args.add(offset);
-      }
-    }
-
-    final rows = await db.rawQuery(sql.toString(), args);
-    return rows.map(Session.fromLeaderboardRow).toList(growable: false);
-  }
-
-  Future<List<AggregatedLeaderboardEntry>> getUserSecondsPerLiter({
-    Set<String>? userIDs,
-    String? eventID,
-    int? volumeML,
-  }) async {
-    final db = await _db.database;
-
-    final where = <String>['s.localDeletedAt IS NULL'];
-    final args = <Object?>[];
-
-    // Multi-select users
-    final normalizedUserIDs =
-        (userIDs ?? {}).where((e) => e.isNotEmpty).toSet();
-    if (normalizedUserIDs.isNotEmpty) {
-      final placeholders = List.filled(normalizedUserIDs.length, '?').join(',');
-      where.add('s.userID IN ($placeholders)');
-      args.addAll(normalizedUserIDs);
-    }
-
-    // Filter by event
-    if (eventID != null && eventID.isNotEmpty) {
-      where.add('s.eventID = ?');
-      args.add(eventID);
-    }
-
-    if (volumeML != null) {
-      where.add('s.volumeML = ?');
-      args.add(volumeML);
-    }
-
-    final sql = '''
-      SELECT s.userID, u.username, 
-      AVG(CAST(s.durationMS AS FLOAT) / (CAST(s.volumeML AS FLOAT) / 1000.0)) as value
-      FROM Session s
-      JOIN User u ON s.userID = u.userID
-      WHERE ${where.join(' AND ')}
-      GROUP BY s.userID
-      ORDER BY value ASC
-    ''';
-
-    final rows = await db.rawQuery(sql, args);
-    return rows
-        .asMap()
-        .entries
-        .map(
-          (entry) => AggregatedLeaderboardEntry.fromDb(
-            entry.value,
-            userIdKey: 'userID',
-            usernameKey: 'username',
-            valueKey: 'value',
-            rankKey: 'rank',
-          ).copyWithRank(entry.key + 1),
-        )
-        .toList();
-  }
-
-  Future<List<AggregatedLeaderboardEntry>> getSessionCountAgg({
-    Set<String>? userIDs,
-    String? eventID,
-    int? volumeML,
-  }) async {
-    final db = await _db.database;
-
-    final where = <String>['s.localDeletedAt IS NULL'];
-    final args = <Object?>[];
-
-    // Multi-select users
-    final normalizedUserIDs =
-        (userIDs ?? {}).where((e) => e.isNotEmpty).toSet();
-    if (normalizedUserIDs.isNotEmpty) {
-      final placeholders = List.filled(normalizedUserIDs.length, '?').join(',');
-      where.add('s.userID IN ($placeholders)');
-      args.addAll(normalizedUserIDs);
-    }
-
-    // Filter by event
-    if (eventID != null && eventID.isNotEmpty) {
-      where.add('s.eventID = ?');
-      args.add(eventID);
-    }
-
-    if (volumeML != null) {
-      where.add('s.volumeML = ?');
-      args.add(volumeML);
-    }
-
-    final sql = '''
-      SELECT s.userID, u.username,
-      COUNT(s.sessionID) as value
-      FROM Session s
-      JOIN User u ON s.userID = u.userID
-      WHERE ${where.join(' AND ')}
-      GROUP BY s.userID
-      ORDER BY value DESC
-    ''';
-
-    final rows = await db.rawQuery(sql, args);
-    return rows
-        .asMap()
-        .entries
-        .map(
-          (entry) => AggregatedLeaderboardEntry.fromDb(
-            entry.value,
-            userIdKey: 'userID',
-            usernameKey: 'username',
-            valueKey: 'value',
-            rankKey: 'rank',
-          ).copyWithRank(entry.key + 1),
-        )
-        .toList();
-  }
-
-  Future<List<AggregatedLeaderboardEntry>> getLeaderboardTotalVolume(
-      {Set<String>? userIDs, String? eventID, int? volumeML}) async {
-    final db = await _db.database;
-
-    final where = <String>['s.localDeletedAt IS NULL'];
-    final args = <Object?>[];
-
-    // Multi-select users
-    final normalizedUserIDs =
-        (userIDs ?? {}).where((e) => e.isNotEmpty).toSet();
-    if (normalizedUserIDs.isNotEmpty) {
-      final placeholders = List.filled(normalizedUserIDs.length, '?').join(',');
-      where.add('s.userID IN ($placeholders)');
-      args.addAll(normalizedUserIDs);
-    }
-
-    // Filter by event
-    if (eventID != null && eventID.isNotEmpty) {
-      where.add('s.eventID = ?');
-      args.add(eventID);
-    }
-    if (volumeML != null) {
-      print("TTTTIIIIIM $volumeML");
-      where.add('s.volumeML = ?');
-      args.add(volumeML);
-    }
-
-    final sql = '''
-      SELECT s.userID, u.username,
-      SUM(s.volumeML) as value
-      FROM Session s
-      JOIN User u ON s.userID = u.userID
-      WHERE ${where.join(' AND ')}
-      GROUP BY s.userID
-      ORDER BY value DESC
-    ''';
-
-    final rows = await db.rawQuery(sql, args);
-    return rows
-        .asMap()
-        .entries
-        .map(
-          (entry) => AggregatedLeaderboardEntry.fromDb(
-            entry.value,
-            userIdKey: 'userID',
-            usernameKey: 'username',
-            valueKey: 'value',
-            rankKey: 'rank',
-          ).copyWithRank(entry.key + 1),
-        )
-        .toList();
+    return (where: clauses.join(' AND '), args: args);
   }
 }

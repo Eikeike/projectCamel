@@ -1,4 +1,6 @@
-import 'package:meta/meta.dart';
+import 'dart:convert';
+
+import 'package:flutter/foundation.dart';
 
 @immutable
 class Session {
@@ -9,15 +11,19 @@ class Session {
   final double? latitude;
   final double? longitude;
   final DateTime startedAt;
-  final String userID;
+
+  /// Null when the user's account was deleted (the run is kept, anonymized).
+  final String? userID;
   final String? eventID;
   final int durationMS;
+
+  /// The measurement values as a JSON-encoded list of ints.
   final String? valuesJSON;
   final int? calibrationFactor;
 
-  // joins
-  final String? username;
-  final String? userRealName;
+  // Only filled by queries that join the User/Event tables.
+  /// How to show the user, see User.displayName.
+  final String? userDisplayName;
   final String? eventName;
 
   const Session({
@@ -33,8 +39,7 @@ class Session {
     required this.durationMS,
     this.valuesJSON,
     this.calibrationFactor,
-    this.username,
-    this.userRealName,
+    this.userDisplayName,
     this.eventName,
   });
 
@@ -51,12 +56,9 @@ class Session {
           ? eventName!
           : 'Session';
 
-  static DateTime _parseRequiredDateTime(
-    String? value,
-    String fieldName,
-  ) {
-    if (value == null) {
-      throw ArgumentError('$fieldName is null');
+  static DateTime _parseRequiredDateTime(Object? value, String fieldName) {
+    if (value is! String) {
+      throw ArgumentError('$fieldName is missing or not a string: $value');
     }
     try {
       return DateTime.parse(value);
@@ -65,16 +67,9 @@ class Session {
     }
   }
 
-  static DateTime? _parseOptionalDateTime(String? value) {
-    if (value == null) return null;
-    try {
-      return DateTime.parse(value);
-    } catch (_) {
-      return null;
-    }
-  }
-
-  factory Session.fromSessionRow(Map<String, dynamic> row) {
+  /// From a local Session row. Join columns (`userDisplayName`, `eventName`)
+  /// are read when the query selected them.
+  factory Session.fromDb(Map<String, dynamic> row) {
     return Session(
       id: row['sessionID'] as String,
       volumeML: (row['volumeML'] as num?)?.toInt() ?? 0,
@@ -82,64 +77,18 @@ class Session {
       description: row['description'] as String?,
       latitude: (row['latitude'] as num?)?.toDouble(),
       longitude: (row['longitude'] as num?)?.toDouble(),
-      startedAt: _parseRequiredDateTime(
-        row['startedAt'] as String?,
-        'startedAt',
-      ),
-      userID: row['userID'] as String,
+      startedAt: _parseRequiredDateTime(row['startedAt'], 'startedAt'),
+      userID: row['userID'] as String?,
       eventID: row['eventID'] as String?,
       durationMS: (row['durationMS'] as num?)?.toInt() ?? 0,
       valuesJSON: row['valuesJSON']?.toString(),
       calibrationFactor: (row['calibrationFactor'] as num?)?.toInt(),
-    );
-  }
-
-  /// From `getHistory` query: `SELECT s.*, e.name as eventName`
-  factory Session.fromHistoryRow(Map<String, dynamic> row) {
-    return Session(
-      id: row['sessionID'] as String,
-      volumeML: (row['volumeML'] as num?)?.toInt() ?? 0,
-      name: row['name'] as String?,
-      description: row['description'] as String?,
-      latitude: (row['latitude'] as num?)?.toDouble(),
-      longitude: (row['longitude'] as num?)?.toDouble(),
-      startedAt: _parseRequiredDateTime(
-        row['startedAt'] as String?,
-        'startedAt',
-      ),
-      userID: row['userID'] as String,
-      username: row['username'] as String,
-      eventID: row['eventID'] as String?,
-      durationMS: (row['durationMS'] as num?)?.toInt() ?? 0,
-      valuesJSON: row['valuesJSON']?.toString(),
-      calibrationFactor: (row['calibrationFactor'] as num?)?.toInt(),
+      userDisplayName: row['userDisplayName'] as String?,
       eventName: row['eventName'] as String?,
     );
   }
 
-  factory Session.fromLeaderboardRow(Map<String, dynamic> row) {
-    return Session(
-      id: row['sessionID'] as String,
-      volumeML: (row['volumeML'] as num?)?.toInt() ?? 0,
-      name: row['name'] as String?,
-      description: row['description'] as String?,
-      latitude: (row['latitude'] as num?)?.toDouble(),
-      longitude: (row['longitude'] as num?)?.toDouble(),
-      startedAt: _parseRequiredDateTime(
-        row['startedAt'] as String?,
-        'startedAt',
-      ),
-      userID: row['userID'] as String,
-      eventID: row['eventID'] as String?,
-      durationMS: (row['durationMS'] as num?)?.toInt() ?? 0,
-      valuesJSON: row['valuesJSON']?.toString(),
-      calibrationFactor: (row['calibrationFactor'] as num?)?.toInt(),
-      username: row['username'] as String?,
-      userRealName: row['userRealName'] as String?,
-      eventName: row['eventName'] as String?,
-    );
-  }
-
+  /// Columns of the local Session table (without sync bookkeeping).
   Map<String, dynamic> toDb() {
     return {
       'sessionID': id,
@@ -148,7 +97,9 @@ class Session {
       'description': description,
       'latitude': latitude,
       'longitude': longitude,
-      'startedAt': startedAt.toIso8601String(),
+      // Always UTC, so the text sorts correctly and the server needn't guess
+      // the timezone. Display code calls .toLocal().
+      'startedAt': startedAt.toUtc().toIso8601String(),
       'userID': userID,
       'eventID': eventID,
       'durationMS': durationMS,
@@ -157,71 +108,59 @@ class Session {
     };
   }
 
+  /// From an API/sync payload. Throws [ArgumentError] if it is unusable.
   factory Session.fromServer(Map<String, dynamic> json) {
-    DateTime parseStartedAt(dynamic v) {
-      if (v == null) {
-        throw ArgumentError('started_at is null');
-      }
-      if (v is String) {
-        return _parseRequiredDateTime(v, 'started_at');
-      }
-      throw ArgumentError('Invalid started_at type: ${v.runtimeType}');
+    final id = json['id'];
+    if (id is! String || id.isEmpty) {
+      throw ArgumentError('session without id: $json');
     }
-
     return Session(
-      id: (json['id'] ?? '') as String,
+      id: id,
       volumeML: (json['volume'] as num?)?.toInt() ?? 0,
       name: json['name'] as String?,
       description: json['description'] as String?,
       latitude: (json['latitude'] as num?)?.toDouble(),
       longitude: (json['longitude'] as num?)?.toDouble(),
-      startedAt: parseStartedAt(json['started_at']),
-      userID: (json['user'] ?? '') as String,
+      startedAt: _parseRequiredDateTime(json['started_at'], 'started_at'),
+      userID: json['user'] as String?,
       eventID: json['event'] as String?,
       durationMS: (json['duration_ms'] as num?)?.toInt() ?? 0,
-      valuesJSON: json['values']
-          ?.toString(), // adjust if values is already a JSON string
+      valuesJSON: _valuesToJson(json['values']),
       calibrationFactor: (json['calibration_factor'] as num?)?.toInt(),
     );
   }
-}
 
-@immutable
-class AggregatedLeaderboardEntry {
-  final String userId;
-  final String? username;
-  final num value;
-  final int? rank;
+  /// The server sends a list; rows uploaded by older app versions may still
+  /// hold a JSON-encoded string.
+  static String? _valuesToJson(Object? values) => switch (values) {
+        null => null,
+        final String s => s,
+        _ => jsonEncode(values),
+      };
 
-  const AggregatedLeaderboardEntry({
-    required this.userId,
-    required this.value,
-    this.username,
-    this.rank,
-  });
+  /// The API payload (counterpart of [Session.fromServer]).
+  Map<String, dynamic> toServer() => {
+        'id': id,
+        'name': name,
+        'description': description,
+        'user': userID,
+        'event': eventID,
+        'volume': volumeML,
+        'duration_ms': durationMS,
+        'latitude': latitude,
+        'longitude': longitude,
+        'started_at': startedAt.toUtc().toIso8601String(),
+        'calibration_factor': calibrationFactor,
+        'values': _valuesForServer(valuesJSON),
+      };
 
-  factory AggregatedLeaderboardEntry.fromDb(
-    Map<String, dynamic> row, {
-    String userIdKey = 'userID',
-    String valueKey = 'value',
-    String usernameKey = 'username',
-    String rankKey = 'rank',
-  }) {
-    return AggregatedLeaderboardEntry(
-      userId: (row[userIdKey] ?? '').toString(),
-      username: row[usernameKey] as String?,
-      value: (row[valueKey] as num?) ?? 0,
-      rank: (row[rankKey] as num?)?.toInt(),
-    );
-  }
-
-  /// Create a copy with a new rank value
-  AggregatedLeaderboardEntry copyWithRank(int newRank) {
-    return AggregatedLeaderboardEntry(
-      userId: userId,
-      username: username,
-      value: value,
-      rank: newRank,
-    );
+  /// A real JSON list, not the string we store locally.
+  static Object? _valuesForServer(String? valuesJSON) {
+    if (valuesJSON == null) return null;
+    try {
+      return jsonDecode(valuesJSON);
+    } on FormatException {
+      return valuesJSON; // let the server reject it rather than lose it
+    }
   }
 }

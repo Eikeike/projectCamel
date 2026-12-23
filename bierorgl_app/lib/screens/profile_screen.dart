@@ -6,6 +6,8 @@ import 'package:flutter_map_marker_cluster/flutter_map_marker_cluster.dart'; // 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:project_camel/models/session.dart';
 import 'package:project_camel/models/event.dart';
+import 'package:project_camel/models/user.dart';
+import 'package:project_camel/models/volume_filter.dart';
 import 'package:project_camel/providers.dart';
 import 'package:project_camel/screens/event_edit_screen.dart';
 // import 'package:project_camel/screens/new_session_screen.dart';
@@ -44,21 +46,7 @@ final _profileStatsProvider = Provider.autoDispose
   final currentFilter = ref.watch(volumeFilterProvider);
 
   // 1. Filter Logic
-  int? targetMl;
-  switch (currentFilter) {
-    case VolumeFilter.koelsch:
-      targetMl = 200;
-      break;
-    case VolumeFilter.l033:
-      targetMl = 330;
-      break;
-    case VolumeFilter.l05:
-      targetMl = 500;
-      break;
-    case VolumeFilter.all:
-      targetMl = null;
-      break;
-  }
+  final targetMl = currentFilter.ml;
 
   final filteredSessions = targetMl != null
       ? allSessions.where((s) => s.volumeML == targetMl).toList()
@@ -435,18 +423,14 @@ class _SettingsButton extends StatelessWidget {
 }
 
 class _UserInfoHeader extends StatelessWidget {
-  final Map<String, dynamic> user;
+  final User user;
   const _UserInfoHeader({required this.user});
 
   @override
   Widget build(BuildContext context) {
-    final name = user['name'] ?? user['firstname'] ?? 'Unbekannt';
-    final username = user['username'] ?? 'user';
-    final String initial = name.toString().isNotEmpty
-        ? name[0]
-        : (user['firstname']?.toString().isNotEmpty == true
-            ? user['firstname'][0]
-            : 'U');
+    final username = user.username ?? 'user';
+    final name = user.fullName ?? username;
+    final String initial = name.isNotEmpty ? name[0].toUpperCase() : 'U';
 
     return Column(
       children: [
@@ -528,15 +512,12 @@ class _FilterSection extends StatelessWidget {
             ],
           ),
         ),
-        const Row(
+        Row(
           children: [
-            _VolumeChip(text: 'Alle', value: VolumeFilter.all),
-            SizedBox(width: 12),
-            _VolumeChip(text: 'Kölsch', value: VolumeFilter.koelsch),
-            SizedBox(width: 12),
-            _VolumeChip(text: '0,33 L', value: VolumeFilter.l033),
-            SizedBox(width: 12),
-            _VolumeChip(text: '0,5 L', value: VolumeFilter.l05),
+            for (final (i, v) in VolumeFilter.values.indexed) ...[
+              if (i > 0) const SizedBox(width: 12),
+              _VolumeChip(value: v),
+            ],
           ],
         ),
       ],
@@ -545,10 +526,11 @@ class _FilterSection extends StatelessWidget {
 }
 
 class _VolumeChip extends ConsumerWidget {
-  final String text;
   final VolumeFilter value;
 
-  const _VolumeChip({required this.text, required this.value});
+  const _VolumeChip({required this.value});
+
+  String get text => value.label;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {

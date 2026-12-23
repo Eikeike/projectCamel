@@ -85,7 +85,7 @@ class SessionListTile extends StatelessWidget {
           children: [
             // ---------- Avatar ----------
             if (showAvatar) ...[
-              _buildAvatar(cs, session.username),
+              _buildAvatar(cs, session.userDisplayName),
               const SizedBox(width: 12),
             ],
 
@@ -123,9 +123,9 @@ class SessionListTile extends StatelessWidget {
                         color: cs.onSurfaceVariant,
                       ),
                     ),
-                  if (showName && session.username != null)
+                  if (showName && session.userDisplayName != null)
                     Text(
-                      session.username ?? '',
+                      session.userDisplayName ?? '',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: textTheme.bodySmall?.copyWith(
@@ -153,7 +153,7 @@ class SessionListTile extends StatelessWidget {
     );
   }
 
-  Widget _buildAvatar(ColorScheme cs, username) {
+  Widget _buildAvatar(ColorScheme cs, String? name) {
     if (!showAvatar) return const SizedBox.shrink();
 
     if (avatarUrl != null && avatarUrl!.isNotEmpty) {
@@ -167,7 +167,7 @@ class SessionListTile extends StatelessWidget {
       radius: 20,
       backgroundColor: cs.primaryContainer,
       child: Text(
-        (username[0] ?? '').toUpperCase(),
+        (name != null && name.isNotEmpty ? name[0] : '?').toUpperCase(),
       ),
     );
   }

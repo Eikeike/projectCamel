@@ -95,7 +95,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         : currentMode == ThemeMode.dark;
 
     // Theme Optionen laden
-    final List<Map<String, dynamic>> themeOptions = AppConstants.themeOptions;
+    const themeOptions = AppConstants.themeOptions;
 
     return Scaffold(
       appBar: AppBar(title: const Text('Einstellungen')),
@@ -132,12 +132,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     padding: const EdgeInsets.symmetric(horizontal: 20),
                     child: Row(
                       children: List.generate(themeOptions.length, (index) {
-                        final color = themeOptions[index]['seed'] as Color;
+                        final color = themeOptions[index].seed;
                         final isSelected =
                             themeState.seedColor.value == color.value;
                         return _buildRealM3Preview(
                           context: context,
-                          name: themeOptions[index]['name'],
+                          name: themeOptions[index].name,
                           seedColor: color,
                           isDark: isPreviewDark,
                           isSelected: isSelected,
