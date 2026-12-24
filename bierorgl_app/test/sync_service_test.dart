@@ -391,6 +391,30 @@ void main() {
     expect((await users.getUserById(guest))!.displayName, 'Anna (Gast)');
   });
 
+  test('"Ohne Gäste" leaves out guests, keeps deleted accounts', () async {
+    final guest = await users.insertGuest('Anna');
+    await sessions.saveSessionForSync(localSession('real')); // u1 = tim
+    await sessions.saveSessionForSync(localSession('guest', userID: guest));
+    await sessions.saveSessionForSync(localSession('deleted', userID: null));
+
+    Future<Set<String>> runIDs(LeaderboardFilters f) async =>
+        {for (final s in await sessions.getLeaderboardSessions(f)) s.id};
+    Future<Set<String>> rankedUserIDs(LeaderboardFilters f) async => {
+          for (final e
+              in await sessions.getAggregated(LeaderboardMetric.count, f))
+            e.userId
+        };
+
+    final registeredOnly = allRuns.copyWith(registeredOnly: true);
+    expect(await runIDs(allRuns), {'real', 'guest', 'deleted'});
+    expect(await runIDs(registeredOnly), {'real', 'deleted'});
+    expect(await rankedUserIDs(allRuns), {'u1', guest});
+    expect(await rankedUserIDs(registeredOnly), {'u1'});
+    // Default shows everyone; switching it on counts as an active filter.
+    expect(const LeaderboardFilters().registeredOnly, isFalse);
+    expect(const LeaderboardFilters(registeredOnly: true).hasActive, isTrue);
+  });
+
   test('leaderboard filters compare by value (they are provider keys)', () {
     expect(const LeaderboardFilters(userIDs: {'a', 'b'}),
         LeaderboardFilters(userIDs: {'b', 'a'}));

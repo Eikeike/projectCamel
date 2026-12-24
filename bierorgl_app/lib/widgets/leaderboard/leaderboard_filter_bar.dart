@@ -24,6 +24,10 @@ class LeaderboardFilterBar extends ConsumerWidget {
     final notifier = ref.read(leaderboardFiltersProvider.notifier);
     // Choices update live when a sync brings new users/events.
     final users = ref.watch(usersProvider).asData?.value ?? const [];
+    // With "Ohne Gäste" on, guests can't be picked in the user menu.
+    final selectableUsers = filters.registeredOnly
+        ? users.where((u) => !u.isGuest).toList()
+        : users;
     final events = ref.watch(allEventsProvider).asData?.value ?? const [];
     final colorScheme = Theme.of(context).colorScheme;
 
@@ -79,7 +83,7 @@ class LeaderboardFilterBar extends ConsumerWidget {
               active: filters.userIDs.isNotEmpty,
               onClear: notifier.clearUsers,
               items: [
-                for (final u in users)
+                for (final u in selectableUsers)
                   CheckedPopupMenuItem(
                     value: u.id,
                     checked: filters.userIDs.contains(u.id),
@@ -87,6 +91,21 @@ class LeaderboardFilterBar extends ConsumerWidget {
                   ),
               ],
               onSelected: notifier.toggleUser,
+            ),
+            const SizedBox(width: 8),
+            FilterChip(
+              tooltip: 'Nur registrierte Nutzer anzeigen',
+              avatar: const Icon(Icons.person_off_outlined, size: 18),
+              label: const Text('Ohne Gäste'),
+              selected: filters.registeredOnly,
+              showCheckmark: false,
+              onSelected: (value) => notifier.setRegisteredOnly(
+                value,
+                guestIDs: {
+                  for (final u in users)
+                    if (u.isGuest) u.id
+                },
+              ),
             ),
             const SizedBox(width: 8),
             _MenuChip<VolumeFilter>(

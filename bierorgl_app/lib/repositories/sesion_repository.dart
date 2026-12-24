@@ -146,10 +146,15 @@ class SessionRepository {
         LeaderboardSort.oldest => 's.startedAt ASC',
       };
 
-  /// WHERE clause for the leaderboard filters on Session aliased `s`.
+  /// WHERE clause for the leaderboard filters on Session aliased `s`, with
+  /// the User table joined as `u` (LEFT JOIN for runs, JOIN for rankings).
   static ({String where, List<Object?> args}) _whereFor(LeaderboardFilters f) {
     final clauses = ['s.localDeletedAt IS NULL'];
     final args = <Object?>[];
+    if (f.registeredOnly) {
+      // NULL = deleted account: a real user, so it stays.
+      clauses.add('COALESCE(u.isGuest, 0) = 0');
+    }
     if (f.userIDs.isNotEmpty) {
       clauses.add('s.userID IN (${List.filled(f.userIDs.length, '?').join(',')})');
       args.addAll(f.userIDs);

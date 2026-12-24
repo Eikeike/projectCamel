@@ -20,6 +20,15 @@ class LeaderboardFiltersNotifier extends Notifier<LeaderboardFilters> {
 
   void clearUsers() => state = state.copyWith(userIDs: const {});
 
+  /// Switches the "Ohne Gäste" filter. Turning it on also deselects the
+  /// given [guestIDs], which would otherwise silently match nothing.
+  void setRegisteredOnly(bool value, {Set<String> guestIDs = const {}}) {
+    state = state.copyWith(
+      registeredOnly: value,
+      userIDs: value ? state.userIDs.difference(guestIDs) : null,
+    );
+  }
+
   void setVolume(VolumeFilter volume) =>
       state = state.copyWith(volume: volume);
 
