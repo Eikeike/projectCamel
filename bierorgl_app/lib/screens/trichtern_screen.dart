@@ -1,6 +1,11 @@
 import 'dart:async';
+import 'dart:convert';
+import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:project_camel/core/environment.dart';
+import 'package:project_camel/models/session.dart';
+import 'package:project_camel/providers.dart';
 import '../services/trichter_connection_service.dart';
 import '../services/trichter_data_handler.dart';
 import '../services/trichter_firmware_update.dart';
@@ -58,14 +63,8 @@ class _TrichternScreenState extends ConsumerState<TrichternScreen> {
   }
 
   void _handleSessionFinished(TrichterDataState next) {
-    // Volumen-Berechnung auslagern, um UI-Thread nicht zu blockieren (falls komplex)
-    // Hier simpel gehalten, da Berechnung trivial ist.
-    int? calculatedVolumeML;
-    if (next.volumeCalibrationFactor != null &&
-        next.volumeCalibrationFactor! > 0) {
-      final double ratio = next.msValues.length / next.volumeCalibrationFactor!;
-      calculatedVolumeML = (ratio * 500).round();
-    }
+    final calculatedVolumeML = calculateVolumeML(
+        next.msValues.length, next.volumeCalibrationFactor);
 
     if (mounted) {
       // Debug-Ausgaben (könnten in Production entfernt werden)
@@ -278,7 +277,93 @@ class _TrichternScreenState extends ConsumerState<TrichternScreen> {
                 ),
               ),
             ),
+
+            // Nur in Dev-Builds ohne verbundenes Gerät sichtbar
+            const _SimulateSessionButton(),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Volume from the tick count: [volumeCalibrationFactor] ticks = 500 ml.
+/// Null without a usable factor.
+int? calculateVolumeML(int tickCount, num? volumeCalibrationFactor) {
+  if (volumeCalibrationFactor == null || volumeCalibrationFactor <= 0) {
+    return null;
+  }
+  return (tickCount / volumeCalibrationFactor * 500).round();
+}
+
+/// Dev builds only: replays the timing (duration, tick values, calibration
+/// factor) of a random stored run, so the save flow can be tested without a
+/// device. Everything else is a normal new run: new id, current time and
+/// location, user/event chosen in the form, normal save and sync.
+class _SimulateSessionButton extends ConsumerWidget {
+  const _SimulateSessionButton();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final isConnected = ref.watch(trichterConnectionProvider
+        .select((c) => c.status == TrichterConnectionStatus.connected));
+
+    if (AppEnvironment.current != AppEnvironment.dev || isConnected) {
+      return const SizedBox.shrink();
+    }
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: TextButton.icon(
+        onPressed: () => _simulate(context, ref),
+        icon: const Icon(Icons.science_outlined, size: 18),
+        label: const Text('Session simulieren'),
+        style: TextButton.styleFrom(
+          visualDensity: VisualDensity.compact,
+          textStyle: Theme.of(context).textTheme.labelMedium,
+        ),
+      ),
+    );
+  }
+
+  Future<void> _simulate(BuildContext context, WidgetRef ref) async {
+    final sessions =
+        await ref.read(sessionRepositoryProvider).getAllSessions();
+
+    final candidates = <(Session, List<int>)>[];
+    for (final s in sessions) {
+      if (s.durationMS <= 0 || s.valuesJSON == null) continue;
+      try {
+        final decoded = jsonDecode(s.valuesJSON!);
+        if (decoded is List && decoded.isNotEmpty) {
+          candidates.add((s, List<int>.from(decoded)));
+        }
+      } catch (_) {
+        // unusable values, skip this run
+      }
+    }
+
+    if (!context.mounted) return;
+    if (candidates.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+        content: Text('Keine gespeicherten Sessions mit Messwerten gefunden.'),
+      ));
+      return;
+    }
+
+    final (source, values) = candidates[Random().nextInt(candidates.length)];
+    debugPrint('--- SIMULATED SESSION --- timing from ${source.id} '
+        '(${source.durationMS}ms, ${values.length} ticks)');
+
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => SessionScreen(
+          durationMS: source.durationMS,
+          allValues: values,
+          calibrationFactor: source.calibrationFactor?.toDouble(),
+          calculatedVolumeML:
+              calculateVolumeML(values.length, source.calibrationFactor),
         ),
       ),
     );
