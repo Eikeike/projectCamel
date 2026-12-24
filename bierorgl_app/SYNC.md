@@ -39,6 +39,14 @@ each pending row is uploaded. Afterwards it is marked `SYNCED` *only if its
 time instead of being lost. Retrying is always safe: the server treats a
 repeated POST as an update, and a 404 on DELETE counts as done.
 
+**Permissions**: only the owner or an admin may change a row (a run belongs
+to the user it is assigned to, an event to its creator; see
+`AuthState.canModifySession`/`canModifyEvent`, which mirror the server). The
+app hides edit buttons otherwise. If the server still answers 403 on PUT or
+DELETE, the local change is dropped and the server's row fetched and restored.
+A POST answers with the row the server stored; the app adopts it, because for
+a known id the caller may not change, the server keeps its own version.
+
 **Pull**: `GET /api/sync/?since=<cursor>` page by page until `has_more` is
 false. Each page is applied in one transaction together with the new cursor.
 A row that still has unsent local changes is not overwritten (deletes from the
@@ -66,8 +74,9 @@ write (debounced) and from the button in the settings.
 
 ## Changing the schema
 
-Bump `DatabaseHelper.schemaVersion`, add the change to `_onCreate` (fresh
-installs) **and** an `if (oldVersion < N)` step to `_onUpgrade` (existing
-installs). Never edit an old upgrade step. Write values with `upsertRow`,
+Edit `_onCreate` and bump `DatabaseHelper.schemaVersion`. There are no
+upgrade steps: an install with another version drops all tables, recreates
+them and pulls everything again from cursor 0. Rows that were never uploaded
+are lost; that is accepted. Write values with `upsertRow`,
 never `ConflictAlgorithm.replace` (it deletes and re-inserts the row, which
 resets columns such as `localRev`).

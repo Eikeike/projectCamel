@@ -21,7 +21,7 @@ class DatabaseHelper {
   @visibleForTesting
   DatabaseHelper.forTesting(String path) : this._(path);
 
-  static const schemaVersion = 4;
+  static const schemaVersion = 5;
 
   final String? _path;
   Database? _database;
@@ -50,42 +50,27 @@ class DatabaseHelper {
       path,
       version: schemaVersion,
       onCreate: _onCreate,
-      onUpgrade: _onUpgrade,
+      onUpgrade: _rebuild,
+      // An older build on the same install (dev): same as an upgrade.
+      onDowngrade: _rebuild,
     );
   }
 
   // --- SCHEMA ---
   //
-  // To change the schema: bump [schemaVersion], add the change to _onCreate
-  // (fresh installs) AND add an `if (oldVersion < N)` step to _onUpgrade
-  // (existing installs). Never edit an existing upgrade step.
+  // The local database is a copy of the server. To change the schema: edit
+  // _onCreate and bump [schemaVersion]. Existing installs then drop all
+  // tables and pull everything again (cursor 0). Rows that were never
+  // uploaded are lost; that is accepted.
 
-  Future<void> _onUpgrade(Database db, int oldVersion, int newVersion) async {
-    if (oldVersion < 2) {
-      // v2: guest users (created in-app, uploaded via /api/guests/)
-      await db.execute(
-          'ALTER TABLE User ADD COLUMN isGuest INTEGER NOT NULL DEFAULT 0');
+  Future<void> _rebuild(Database db, int oldVersion, int newVersion) async {
+    final tables = await db.rawQuery("SELECT name FROM sqlite_master "
+        "WHERE type = 'table' AND name NOT LIKE 'sqlite_%' "
+        "AND name NOT LIKE 'android_%'");
+    for (final t in tables) {
+      await db.execute('DROP TABLE IF EXISTS "${t['name']}"');
     }
-    if (oldVersion < 3) {
-      // v3: localRev lets the sync tell whether a row was edited while its
-      // upload was in flight (see SYNC.md).
-      await db.execute(
-          'ALTER TABLE Event ADD COLUMN localRev INTEGER NOT NULL DEFAULT 0');
-      await db.execute(
-          'ALTER TABLE Session ADD COLUMN localRev INTEGER NOT NULL DEFAULT 0');
-      await _createIndexes(db);
-      // Picking "Kein Event" used to store this text as the event id. The
-      // server rejects it, so those runs never uploaded. Repair them.
-      await db.execute(
-          "UPDATE Session SET eventID = NULL WHERE eventID = 'Kein Event ausgewählt'");
-    }
-    if (oldVersion < 4) {
-      // v4: sync epoch and full resync (see SYNC.md, "Full resync").
-      await db.execute('ALTER TABLE Metadata ADD COLUMN syncEpoch TEXT');
-      await db.execute('ALTER TABLE Metadata ADD COLUMN resyncPending '
-          'INTEGER NOT NULL DEFAULT 0');
-      await _createResyncSeen(db);
-    }
+    await _onCreate(db, newVersion);
   }
 
   Future<void> _onCreate(Database db, int version) async {
@@ -112,6 +97,7 @@ class DatabaseHelper {
         dateTo TEXT,
         latitude REAL,
         longitude REAL,
+        createdBy TEXT,
         localDeletedAt TEXT,
         syncStatus TEXT,
         localRev INTEGER NOT NULL DEFAULT 0
@@ -274,8 +260,8 @@ Future<void> upsertRow(
   String idColumn,
   Map<String, Object?> row,
 ) async {
-  final updated = await db.update(table, row,
-      where: '$idColumn = ?', whereArgs: [row[idColumn]]);
+  final updated = await db
+      .update(table, row, where: '$idColumn = ?', whereArgs: [row[idColumn]]);
   if (updated == 0) await db.insert(table, row);
 }
 

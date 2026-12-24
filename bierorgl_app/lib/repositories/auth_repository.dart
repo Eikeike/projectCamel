@@ -316,6 +316,19 @@ class AuthRepository implements ApiClient {
     }
   }
 
+  /// The token's `is_admin` claim (the server's `is_staff`), false if
+  /// missing. Only decides which buttons the app shows: the server checks
+  /// every change itself. Set at login, so a change shows after the next one.
+  Future<bool> getStoredIsAdmin() async {
+    try {
+      final token = await _storage.read('access_token');
+      if (token == null) return false;
+      return JwtDecoder.decode(token)['is_admin'] == true;
+    } catch (_) {
+      return false;
+    }
+  }
+
   Future<void> requestPasswordReset({required String email}) async {
     final response = await _authDio.post(
       AppConstants.passwordResetPath,

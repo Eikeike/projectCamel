@@ -10,6 +10,10 @@ class Event {
   final double? latitude;
   final double? longitude;
 
+  /// User id of the creator, set by the server (read-only there). Null for
+  /// events from before it was recorded. See AuthState.canModifyEvent.
+  final String? createdBy;
+
   const Event({
     required this.id,
     required this.name,
@@ -18,6 +22,7 @@ class Event {
     this.dateTo,
     this.latitude,
     this.longitude,
+    this.createdBy,
   });
 
   static DateTime? _parseDate(Object? value) =>
@@ -32,6 +37,7 @@ class Event {
         dateTo: _parseDate(row['dateTo']),
         latitude: (row['latitude'] as num?)?.toDouble(),
         longitude: (row['longitude'] as num?)?.toDouble(),
+        createdBy: row['createdBy'] as String?,
       );
 
   /// Columns of the local Event table (without sync bookkeeping).
@@ -44,6 +50,7 @@ class Event {
         'dateTo': dateTo?.toUtc().toIso8601String(),
         'latitude': latitude,
         'longitude': longitude,
+        'createdBy': createdBy,
       };
 
   /// From an API/sync payload.
@@ -60,6 +67,7 @@ class Event {
       dateTo: _parseDate(json['date_to']),
       latitude: (json['latitude'] as num?)?.toDouble(),
       longitude: (json['longitude'] as num?)?.toDouble(),
+      createdBy: json['created_by'] as String?,
     );
   }
 

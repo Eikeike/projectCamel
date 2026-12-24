@@ -405,7 +405,7 @@ void main() {
     expect(cleared.selectedUserID, 'u1');
   });
 
-  test('upgrading from schema v2 repairs runs stored with "no event" text',
+  test('upgrading an old schema starts over with an empty current one',
       () async {
     final dir = await Directory.systemTemp.createTemp('bierorgl_db');
     final path = p.join(dir.path, 'v2.db');
@@ -423,21 +423,20 @@ void main() {
           'localDeletedAt TEXT, syncStatus TEXT)');
       await d.execute('CREATE TABLE Metadata (dbSequence INTEGER DEFAULT 0, '
           'loggedInUserID TEXT)');
-      await d.insert('Session', {
-        'sessionID': 'stuck',
-        'startedAt': _now,
-        'eventID': 'Kein Event ausgewählt',
-        'syncStatus': SyncStatus.pendingCreate.value,
-      });
+      await d.insert('Session', {'sessionID': 'old', 'startedAt': _now});
+      await d.insert('Metadata', {'dbSequence': 42});
     });
     await v2.close();
 
     final upgraded = DatabaseHelper.forTesting(path);
-    final r = (await (await upgraded.database).query('Session')).single;
-    expect(r['eventID'], isNull);
-    expect(r['localRev'], 0);
+    final database = await upgraded.database;
+    expect(await database.getVersion(), DatabaseHelper.schemaVersion);
+    expect(await database.query('Session'), isEmpty);
+    // Cursor back to 0: the next sync pulls everything again.
+    expect(await upgraded.getCurrentDbSequence(), 0);
     expect(await upgraded.getSyncEpoch(), isNull);
-    expect(await upgraded.isResyncPending(), isFalse);
+    // Current schema: new columns exist.
+    await database.insert('Event', {'eventID': 'e', 'createdBy': 'u1'});
     await upgraded.close();
     await dir.delete(recursive: true);
   });

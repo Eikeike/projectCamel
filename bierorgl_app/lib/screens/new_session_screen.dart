@@ -6,6 +6,7 @@ import 'package:latlong2/latlong.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:intl/intl.dart';
+import 'package:project_camel/auth/auth_providers.dart';
 import 'package:project_camel/providers.dart';
 import 'package:uuid/uuid.dart';
 import 'package:project_camel/models/session.dart';
@@ -302,6 +303,10 @@ class _SessionScreenState extends ConsumerState<SessionScreen> {
   Widget build(BuildContext context) {
     final state = ref.watch(sessionStateProvider);
     final theme = Theme.of(context);
+    // Only the user the run is assigned to or an admin (guest runs: admins
+    // only); the server enforces the same rule.
+    final canEdit = widget.session == null ||
+        ref.watch(authControllerProvider).canModifySession(widget.session!);
 
     // Stats berechnen
     final avgFlow = SessionCalculatorService.calculateAverageFlow(
@@ -321,7 +326,7 @@ class _SessionScreenState extends ConsumerState<SessionScreen> {
             ? 'Ergebnis speichern'
             : (_isEditing ? 'Bearbeiten' : 'Trichterung')),
         actions: [
-          if (widget.session != null && !_isEditing)
+          if (widget.session != null && !_isEditing && canEdit)
             IconButton(
               icon: const Icon(Icons.edit),
               tooltip: 'Bearbeiten',

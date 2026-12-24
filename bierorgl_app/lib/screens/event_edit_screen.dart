@@ -6,6 +6,7 @@ import 'package:latlong2/latlong.dart';
 import 'package:uuid/uuid.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:intl/intl.dart';
+import 'package:project_camel/auth/auth_providers.dart';
 import 'package:project_camel/models/event.dart';
 import 'package:project_camel/providers.dart';
 import 'package:project_camel/screens/new_session_screen.dart';
@@ -213,6 +214,10 @@ class _EventEditScreenState extends ConsumerState<EventEditScreen> {
       dateTo: _parseDate(_dateToController.text),
       latitude: _selectedLocation?.latitude,
       longitude: _selectedLocation?.longitude,
+      // The server sets the creator itself; keeping it locally lets the
+      // creator edit the event before the first sync.
+      createdBy:
+          widget.event?.createdBy ?? ref.read(authControllerProvider).userId,
     );
 
     await ref.read(eventRepositoryProvider).saveEventForSync(event);
@@ -230,6 +235,9 @@ class _EventEditScreenState extends ConsumerState<EventEditScreen> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    // Only the creator or an admin; the server enforces the same rule.
+    final canEdit = widget.event == null ||
+        ref.watch(authControllerProvider).canModifyEvent(widget.event!);
 
     return Scaffold(
       appBar: AppBar(
@@ -237,7 +245,7 @@ class _EventEditScreenState extends ConsumerState<EventEditScreen> {
             ? 'Neues Event'
             : (_isEditing ? 'Event bearbeiten' : 'Event ansehen')),
         actions: [
-          if (widget.event != null && !_isEditing)
+          if (widget.event != null && !_isEditing && canEdit)
             IconButton(
               icon: const Icon(Icons.edit),
               tooltip: 'Bearbeiten',

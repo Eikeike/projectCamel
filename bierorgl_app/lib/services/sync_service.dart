@@ -57,6 +57,7 @@ class SyncService {
         id: p.item.id,
         payload: p.item.toServer,
         markSynced: eventRepo.markSynced,
+        applyFromServer: eventRepo.upsertFromServer,
         deleteLocally: eventRepo.deleteFromServer,
         topic: DbTopic.events,
       );
@@ -75,6 +76,7 @@ class SyncService {
         id: p.item.id,
         payload: p.item.toServer,
         markSynced: sessionRepo.markSynced,
+        applyFromServer: sessionRepo.upsertFromServer,
         deleteLocally: sessionRepo.deleteFromServer,
         topic: DbTopic.sessions,
       );
@@ -96,6 +98,10 @@ class SyncService {
 
   /// Uploads one pending item. Failures are logged and the item stays
   /// pending, so it is retried on the next sync.
+  ///
+  /// A 403 means we may not change this row (only its owner or an admin
+  /// may, see AuthState.canModifySession): the local change is dropped and
+  /// the server's version restored.
   Future<void> _upload(
     Pending<Object> pending, {
     required String endpoint,
@@ -103,21 +109,39 @@ class SyncService {
     required Map<String, dynamic> Function() payload,
     required Future<void> Function(String id, int rev, {required bool deleted})
         markSynced,
-    required Future<void> Function(String id) deleteLocally,
+    required Future<bool> Function(Map<String, dynamic> data,
+            {DatabaseExecutor? executor})
+        applyFromServer,
+    required Future<void> Function(String id, {DatabaseExecutor? executor})
+        deleteLocally,
     required DbTopic topic,
   }) async {
     final (:item, :status, :rev) = pending;
     try {
       switch (status) {
         case SyncStatus.pendingCreate:
-          // Safe to retry: the server treats a known id as an update.
-          await api.post(endpoint, data: payload());
+          // Safe to retry: the server treats a known id as an update, or,
+          // if it isn't ours to change, answers with its stored row.
+          final response = await api.post(endpoint, data: payload());
           await markSynced(id, rev, deleted: false);
+          await _adoptCreateResponse(response.data,
+              id: id,
+              applyFromServer: applyFromServer,
+              deleteLocally: deleteLocally,
+              topic: topic);
         case SyncStatus.pendingUpdate:
           try {
             await api.put('$endpoint$id/', data: payload());
             await markSynced(id, rev, deleted: false);
           } on DioException catch (e) {
+            if (e.response?.statusCode == 403) {
+              await _restoreFromServer('$endpoint$id/',
+                  id: id,
+                  applyFromServer: applyFromServer,
+                  deleteLocally: deleteLocally,
+                  topic: topic);
+              return;
+            }
             if (e.response?.statusCode != 404) rethrow;
             // Deleted on the server in the meantime: the delete wins.
             await deleteLocally(id);
@@ -127,6 +151,14 @@ class SyncService {
           try {
             await api.delete('$endpoint$id/');
           } on DioException catch (e) {
+            if (e.response?.statusCode == 403) {
+              await _restoreFromServer('$endpoint$id/',
+                  id: id,
+                  applyFromServer: applyFromServer,
+                  deleteLocally: deleteLocally,
+                  topic: topic);
+              return;
+            }
             // Already gone, or never made it to the server: nothing to do.
             if (e.response?.statusCode != 404) rethrow;
           }
@@ -138,6 +170,61 @@ class SyncService {
       _log('${item.runtimeType} $id upload (${status.name}) failed: '
           '${_describe(e)}');
     }
+  }
+
+  /// The server answers a create with the row it stored. That differs from
+  /// ours when the id already existed and we may not change it (a retried
+  /// create of a run recorded for someone else that was edited since), or
+  /// when it was deleted meanwhile. Neither shows up in the change feed, so
+  /// take the server's row now. A local edit made during the upload stays:
+  /// [applyFromServer] skips rows that are pending again.
+  Future<void> _adoptCreateResponse(
+    Object? data, {
+    required String id,
+    required Future<bool> Function(Map<String, dynamic> data,
+            {DatabaseExecutor? executor})
+        applyFromServer,
+    required Future<void> Function(String id, {DatabaseExecutor? executor})
+        deleteLocally,
+    required DbTopic topic,
+  }) async {
+    if (data is! Map<String, dynamic> || data['id'] != id) return;
+    if (data['deleted_at'] != null) {
+      await deleteLocally(id);
+      bus.add(topic);
+    } else if (await applyFromServer(data)) {
+      bus.add(topic);
+    }
+  }
+
+  /// Replaces our copy with the server's after it refused our change.
+  /// If the fetch fails, the change stays pending and this runs again on
+  /// the next sync.
+  Future<void> _restoreFromServer(
+    String path, {
+    required String id,
+    required Future<bool> Function(Map<String, dynamic> data,
+            {DatabaseExecutor? executor})
+        applyFromServer,
+    required Future<void> Function(String id, {DatabaseExecutor? executor})
+        deleteLocally,
+    required DbTopic topic,
+  }) async {
+    _log('$path: not allowed to change it, restoring the server version');
+    Map<String, dynamic>? data;
+    try {
+      data = (await api.get(path)).data as Map<String, dynamic>;
+    } on DioException catch (e) {
+      if (e.response?.statusCode != 404) rethrow;
+      // Gone on the server too.
+    }
+    final database = await db.database;
+    await database.transaction((txn) async {
+      // Drop our pending copy first, else applyFromServer would keep it.
+      await deleteLocally(id, executor: txn);
+      if (data != null) await applyFromServer(data, executor: txn);
+    });
+    bus.add(topic);
   }
 
   // --- PULL ---
@@ -209,7 +296,8 @@ class SyncService {
       if (!hasMore) {
         if (resyncing) {
           final dropped = await db.finishResync();
-          _log('full resync done, dropped $dropped rows the server no longer has');
+          _log(
+              'full resync done, dropped $dropped rows the server no longer has');
           bus.add(DbTopic.all);
         }
         return;
@@ -249,8 +337,7 @@ class SyncService {
           await userRepo.upsertFromServer(data, executor: txn);
           return {DbTopic.users, DbTopic.sessions};
         case 'event':
-          final applied =
-              await eventRepo.upsertFromServer(data, executor: txn);
+          final applied = await eventRepo.upsertFromServer(data, executor: txn);
           return applied ? {DbTopic.events, DbTopic.sessions} : {};
         case 'session':
           final applied =

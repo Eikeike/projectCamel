@@ -1,4 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:project_camel/models/event.dart';
+import 'package:project_camel/models/session.dart';
 import 'package:project_camel/providers.dart';
 import 'package:project_camel/repositories/auth_repository.dart';
 import '../services/database_helper.dart';
@@ -6,6 +8,9 @@ import '../services/database_helper.dart';
 class AuthState {
   final bool isLoading;
   final String? userId;
+
+  /// Admins may change every run and event. See [canModifySession].
+  final bool isAdmin;
   final String? errorMessage;
 
   /// One-shot informational message (e.g. "session expired"), shown once by
@@ -15,23 +20,37 @@ class AuthState {
   const AuthState({
     this.isLoading = false,
     this.userId,
+    this.isAdmin = false,
     this.errorMessage,
     this.notice,
   });
 
   bool get isAuthenticated => userId != null;
 
+  /// Same rules as the server (trichter-api api/permissions.py): a run can
+  /// be changed by the user it is assigned to, so guest runs only by admins.
+  bool canModifySession(Session session) =>
+      isAdmin || (userId != null && session.userID == userId);
+
+  /// An event can be changed by its creator. Events from before the server
+  /// recorded creators have none: admins only.
+  bool canModifyEvent(Event event) =>
+      isAdmin || (userId != null && event.createdBy == userId);
+
   static const _unset = Object();
 
   AuthState copyWith({
     bool? isLoading,
     Object? userId = _unset,
+    bool? isAdmin,
     Object? errorMessage = _unset,
     Object? notice = _unset,
   }) {
     return AuthState(
       isLoading: isLoading ?? this.isLoading,
       userId: userId == _unset ? this.userId : userId as String?,
+      // Logging out (userId: null) always drops admin rights.
+      isAdmin: userId == null ? false : (isAdmin ?? this.isAdmin),
       errorMessage:
           errorMessage == _unset ? this.errorMessage : errorMessage as String?,
       notice: notice == _unset ? this.notice : notice as String?,
@@ -64,17 +83,22 @@ class AuthController extends Notifier<AuthState> {
       var userId = await _authRepository.getStoredUserIdAllowingExpired();
       String? notice;
 
-      if (userId != null && await _authRepository.isStoredRefreshTokenExpired()) {
+      if (userId != null &&
+          await _authRepository.isStoredRefreshTokenExpired()) {
         // Refresh token is dead: skip the home screen and the failing sync.
         await _authRepository.logout();
         userId = null;
         notice = sessionExpiredMessage;
       }
 
+      final isAdmin =
+          userId != null && await _authRepository.getStoredIsAdmin();
+
       if (!ref.mounted) return;
       state = state.copyWith(
         isLoading: false,
         userId: userId, // null => not logged in
+        isAdmin: isAdmin,
         errorMessage: null,
         notice: notice,
       );
@@ -182,10 +206,11 @@ class AuthController extends Notifier<AuthState> {
       throw Exception('Auth erfolgreich, aber User-ID fehlt im Token.');
     }
     await DatabaseHelper().updateLoggedInUser(userId);
+    final isAdmin = await _authRepository.getStoredIsAdmin();
 
     if (!ref.mounted) return;
-    state =
-        state.copyWith(isLoading: false, userId: userId, errorMessage: null);
+    state = state.copyWith(
+        isLoading: false, userId: userId, isAdmin: isAdmin, errorMessage: null);
     ref.read(autoSyncControllerProvider).triggerSync();
   }
 }
