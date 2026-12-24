@@ -107,7 +107,7 @@ class _SelectionField<T> extends StatelessWidget {
   /// If set, a first entry with this text that selects null.
   final String? noneOption;
 
-  /// An extra last entry that runs a callback instead of selecting.
+  /// An extra first entry that runs a callback instead of selecting.
   final ({String label, VoidCallback onTap})? action;
 
   static const _actionValue = '__action__';
@@ -149,10 +149,6 @@ class _SelectionField<T> extends StatelessWidget {
         value: selected == null ? null : idOf(selected),
         hint: Text(hint),
         items: [
-          if (noneOption != null)
-            DropdownMenuItem(value: null, child: Text(noneOption!)),
-          for (final item in items)
-            DropdownMenuItem(value: idOf(item), child: Text(textOf(item))),
           if (action != null)
             DropdownMenuItem(
               value: _actionValue,
@@ -165,6 +161,10 @@ class _SelectionField<T> extends StatelessWidget {
                 ],
               ),
             ),
+          if (noneOption != null)
+            DropdownMenuItem(value: null, child: Text(noneOption!)),
+          for (final item in items)
+            DropdownMenuItem(value: idOf(item), child: Text(textOf(item))),
         ],
         onChanged: (value) =>
             value == _actionValue ? action!.onTap() : onChanged(value),
