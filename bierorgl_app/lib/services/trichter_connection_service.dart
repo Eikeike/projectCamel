@@ -111,8 +111,9 @@ class TrichterConnectionService extends Notifier<TrichterConnectionState> {
 
   Future<String?> _readFirmwareVersion(BluetoothDevice device) async {
   try {
-    List<BluetoothService> services = await device.discoverServices();
-    
+    // Already discovered by _setupStateMachine.
+    final services = device.servicesList;
+
     final deviceInfoService = services.firstWhere(
       (s) => s.uuid.toString().toLowerCase() == BleConstants.deviceInfoServiceUuid,
       orElse: () => throw Exception('Device Information Service nicht gefunden'),
