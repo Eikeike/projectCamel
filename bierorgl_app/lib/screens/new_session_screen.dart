@@ -41,6 +41,7 @@ class SessionScreen extends ConsumerStatefulWidget {
 class _SessionScreenState extends ConsumerState<SessionScreen> {
   late final TextEditingController _nameController;
   final MapController _mapController = MapController();
+  final _statsController = PageController(viewportFraction: 0.85);
 
   // State variables
   late bool _isEditing;
@@ -134,6 +135,7 @@ class _SessionScreenState extends ConsumerState<SessionScreen> {
   @override
   void dispose() {
     _nameController.dispose();
+    _statsController.dispose();
     super.dispose();
   }
 
@@ -650,7 +652,7 @@ class _SessionScreenState extends ConsumerState<SessionScreen> {
     return SizedBox(
       height: 140,
       child: PageView.builder(
-        controller: PageController(viewportFraction: 0.85),
+        controller: _statsController,
         itemCount: stats.length,
         itemBuilder: (context, index) {
           final stat = stats[index];
