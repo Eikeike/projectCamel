@@ -17,7 +17,8 @@ class Session {
   final String? eventID;
   final int durationMS;
 
-  /// The measurement values as a JSON-encoded list of ints.
+  /// The measurement values as a JSON-encoded list of ints. Null in runs from
+  /// list queries, see SessionRepository.
   final String? valuesJSON;
   final int? calibrationFactor;
 

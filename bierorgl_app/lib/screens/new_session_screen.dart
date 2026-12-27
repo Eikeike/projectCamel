@@ -51,17 +51,8 @@ class _SessionScreenState extends ConsumerState<SessionScreen> {
   int get _effectiveDurationMS =>
       widget.session?.durationMS ?? widget.durationMS ?? 0;
 
-  List<int> get _effectiveAllValues {
-    if (widget.session?.valuesJSON != null) {
-      try {
-        final decoded = jsonDecode(widget.session!.valuesJSON!);
-        if (decoded is List) return List<int>.from(decoded);
-      } catch (e) {
-        debugPrint('Error decoding valuesJSON: $e');
-      }
-    }
-    return widget.allValues ?? [];
-  }
+  /// The measurement; for a stored run it is loaded in [_loadValues].
+  late List<int> _values = widget.allValues ?? const [];
 
   double get _effectiveCalibrationFactor =>
       widget.session?.calibrationFactor?.toDouble() ??
@@ -79,6 +70,21 @@ class _SessionScreenState extends ConsumerState<SessionScreen> {
 
     // Daten initialisieren
     _resetFieldsFromSessionOrParams();
+    _loadValues();
+  }
+
+  /// Runs from a list come without their measurement.
+  Future<void> _loadValues() async {
+    final id = widget.session?.id;
+    if (id == null) return;
+    try {
+      final run = await ref.read(sessionRepositoryProvider).getSessionById(id);
+      final json = run?.valuesJSON;
+      if (json == null || !mounted) return;
+      setState(() => _values = List<int>.from(jsonDecode(json)));
+    } catch (e) {
+      debugPrint('Error loading values: $e');
+    }
   }
 
   void _resetFieldsFromSessionOrParams() {
@@ -222,9 +228,10 @@ class _SessionScreenState extends ConsumerState<SessionScreen> {
         userID: state.selectedUserID,
         eventID: state.selectedEventID,
         durationMS: _effectiveDurationMS,
-        valuesJSON: widget.session != null
-            ? widget.session!.valuesJSON
-            : (widget.allValues != null ? jsonEncode(widget.allValues) : null),
+        // Only a new run has a measurement to store; editing keeps it.
+        valuesJSON: widget.session == null && widget.allValues != null
+            ? jsonEncode(widget.allValues)
+            : null,
         calibrationFactor: widget.session != null
             ? widget.session!.calibrationFactor
             : widget.calibrationFactor?.toInt(),
@@ -312,7 +319,7 @@ class _SessionScreenState extends ConsumerState<SessionScreen> {
     final avgFlow = SessionCalculatorService.calculateAverageFlow(
         _effectiveDurationMS, state.selectedVolumeML);
     final peakFlow = SessionCalculatorService.calculatePeakFlow(
-        _effectiveAllValues, _effectiveCalibrationFactor);
+        _values, _effectiveCalibrationFactor);
 
     // Konsistente Abstände definieren
     const double sectionGap = 32.0; // Abstand zwischen Hauptbereichen
@@ -349,7 +356,7 @@ class _SessionScreenState extends ConsumerState<SessionScreen> {
             _buildStatCarousel(theme, avgFlow, peakFlow),
             const SizedBox(height: 16),
             SessionChart(
-              allValues: _effectiveAllValues,
+              allValues: _values,
               volumeCalibrationValue: _effectiveCalibrationFactor,
             ),
 

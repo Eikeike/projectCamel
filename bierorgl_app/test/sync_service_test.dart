@@ -379,6 +379,24 @@ void main() {
     });
   });
 
+  test('lists leave out the measurement, editing such a run keeps it',
+      () async {
+    await sessions.saveSessionForSync(localSession('a'));
+    await sessions.markSynced('a', 1, deleted: false);
+
+    final [listed] = await sessions.getSessionsByUserID('u1');
+    expect(listed.valuesJSON, isNull);
+    expect((await sessions.getSessionById('a'))!.valuesJSON, '[1,2,3]');
+
+    await sessions.saveSessionForSync(listed);
+    expect((await row('a'))!['valuesJSON'], '[1,2,3]');
+
+    // The upload has the measurement too.
+    await sync.push();
+    final body = api.sent['PUT /api/sessions/a/'] as Map<String, dynamic>;
+    expect(body['values'], [1, 2, 3]);
+  });
+
   test('guests are shown by first name', () async {
     final guest = await users.insertGuest('Anna');
     await sessions.saveSessionForSync(localSession('a', userID: guest));

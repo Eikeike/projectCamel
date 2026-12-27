@@ -8,9 +8,14 @@ import 'package:project_camel/repositories/synced_table.dart';
 import 'package:project_camel/services/database_helper.dart';
 import 'package:sqflite/sqflite.dart';
 
-/// SELECT columns + joins shared by every query that returns full runs.
-const _sessionSelect = '''
-  SELECT s.*, e.name AS eventName, $userDisplayNameSql AS userDisplayName
+/// Everything except valuesJSON: the measurement is by far the largest
+/// column, and lists don't show it.
+const _listColumns = '''
+  s.sessionID, s.volumeML, s.name, s.description, s.latitude, s.longitude,
+  s.startedAt, s.userID, s.eventID, s.durationMS, s.calibrationFactor,
+  e.name AS eventName, $userDisplayNameSql AS userDisplayName''';
+
+const _sessionJoins = '''
   FROM Session s
   LEFT JOIN Event e ON e.eventID = s.eventID
   LEFT JOIN User u ON u.userID = s.userID
@@ -28,13 +33,21 @@ class SessionRepository {
 
   // --- READ ---
 
-  /// Non-deleted sessions, newest first.
-  Future<List<Session>> getAllSessions() =>
-      _query(where: 's.localDeletedAt IS NULL', orderBy: 's.startedAt DESC');
+  // Lists come without [Session.valuesJSON], use [getSessionById] for it.
 
+  /// Non-deleted sessions, newest first, with their measurements.
+  Future<List<Session>> getAllSessions() => _query(
+        where: 's.localDeletedAt IS NULL',
+        orderBy: 's.startedAt DESC',
+        withValues: true,
+      );
+
+  /// The complete run, with its measurement.
   Future<Session?> getSessionById(String id) async {
     final rows = await _query(
-        where: 's.sessionID = ? AND s.localDeletedAt IS NULL', args: [id]);
+        where: 's.sessionID = ? AND s.localDeletedAt IS NULL',
+        args: [id],
+        withValues: true);
     return rows.isEmpty ? null : rows.first;
   }
 
@@ -54,9 +67,13 @@ class SessionRepository {
     required String where,
     List<Object?> args = const [],
     String? orderBy,
+    bool withValues = false,
   }) async {
     final db = await _db.database;
-    final sql = StringBuffer(_sessionSelect)..writeln('WHERE $where');
+    final sql = StringBuffer('SELECT $_listColumns')
+      ..writeln(withValues ? ', s.valuesJSON' : '')
+      ..write(_sessionJoins)
+      ..writeln('WHERE $where');
     if (orderBy != null) sql.writeln('ORDER BY $orderBy');
     final rows = await db.rawQuery(sql.toString(), args);
     return rows.map(Session.fromDb).toList(growable: false);
@@ -64,8 +81,12 @@ class SessionRepository {
 
   // --- LOCAL WRITES (become pending, uploaded by SyncService) ---
 
+  /// A run without [Session.valuesJSON] keeps the stored measurement: it
+  /// was probably loaded by a list query, and must not erase it.
   Future<void> saveSessionForSync(Session session) async {
-    await _table.saveLocal(await _db.database, session.toDb());
+    final row = session.toDb();
+    if (session.valuesJSON == null) row.remove('valuesJSON');
+    await _table.saveLocal(await _db.database, row);
     _changed();
   }
 
