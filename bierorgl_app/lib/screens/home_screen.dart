@@ -90,6 +90,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     return Scaffold(
       body: _screens[_currentIndex],
       bottomNavigationBar: NavigationBar(
+        // Google's newer, shorter bar. Flutter still defaults to 80.
+        height: 64,
         selectedIndex: _currentIndex,
         onDestinationSelected: (index) {
           setState(() {
