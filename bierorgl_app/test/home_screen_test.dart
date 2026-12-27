@@ -67,7 +67,7 @@ void main() {
         child: MaterialApp(home: HomeScreen(autoSyncController: _NoSync())),
       ));
       await tester.tap(find.descendant(
-          of: find.byType(BottomNavigationBar), matching: find.text(tab)));
+          of: find.byType(NavigationBar), matching: find.text(tab)));
       await tester.pumpAndSettle();
 
       (container.read(trichterDataHandlerProvider.notifier) as _FakeData)

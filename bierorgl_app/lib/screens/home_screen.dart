@@ -89,57 +89,36 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
 
     return Scaffold(
       body: _screens[_currentIndex],
-      bottomNavigationBar: Container(
-        decoration: BoxDecoration(
-          boxShadow: [
-            BoxShadow(
-              color: Theme.of(context).colorScheme.shadow.withOpacity(0.05),
-              blurRadius: 10,
-              offset: const Offset(0, -5),
-            ),
-          ],
-        ),
-        child: BottomNavigationBar(
-          currentIndex: _currentIndex,
-          onTap: (index) {
-            setState(() {
-              _currentIndex = index;
-            });
-            autoSyncController.triggerSync();
-          },
-          type: BottomNavigationBarType.fixed,
-          backgroundColor:
-              Theme.of(context).colorScheme.surfaceContainerHighest,
-          selectedItemColor: Theme.of(context).colorScheme.primary,
-          unselectedItemColor: Theme.of(context).colorScheme.onSurfaceVariant,
-          selectedLabelStyle: Theme.of(context)
-              .textTheme
-              .labelMedium
-              ?.copyWith(fontWeight: FontWeight.w600),
-          unselectedLabelStyle: Theme.of(context).textTheme.labelMedium,
-          items: const [
-            BottomNavigationBarItem(
-              icon: Icon(Icons.sports_bar),
-              label: 'Trichtern',
-            ),
-            BottomNavigationBarItem(
-              icon: Icon(Icons.event),
-              label: 'Events',
-            ),
-            BottomNavigationBarItem(
-              icon: Icon(Icons.emoji_events),
-              label: 'Leaderboard',
-            ),
-            BottomNavigationBarItem(
-              icon: Icon(Icons.person),
-              label: 'Profil',
-            ),
-            // BottomNavigationBarItem(
-            //   icon: Icon(Icons.bug_report),
-            //   label: 'DEBUG',
-            // ),
-          ],
-        ),
+      bottomNavigationBar: NavigationBar(
+        selectedIndex: _currentIndex,
+        onDestinationSelected: (index) {
+          setState(() {
+            _currentIndex = index;
+          });
+          autoSyncController.triggerSync();
+        },
+        destinations: const [
+          NavigationDestination(
+            icon: Icon(Icons.sports_bar),
+            label: 'Trichtern',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.event),
+            label: 'Events',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.emoji_events),
+            label: 'Leaderboard',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.person),
+            label: 'Profil',
+          ),
+          // NavigationDestination(
+          //   icon: Icon(Icons.bug_report),
+          //   label: 'DEBUG',
+          // ),
+        ],
       ),
     );
   }
