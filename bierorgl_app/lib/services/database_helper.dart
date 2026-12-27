@@ -285,18 +285,50 @@ Stream<T> watchQuery<T>({
 }) =>
     watchQueryMulti(bus: bus, topics: {topic}, query: query);
 
-/// Emits [query]'s result now and after every change to one of [topics].
-/// A failing query emits an error but keeps watching, so the screen
-/// recovers on the next change instead of staying broken.
+/// Emits [query]'s result now and after changes to one of [topics].
+///
+/// Changes that arrive while a query runs, or while nobody is watching
+/// (Riverpod pauses providers of hidden screens), are combined into a single
+/// new query. A failing query emits an error but keeps watching, so the
+/// screen recovers on the next change instead of staying broken.
 Stream<T> watchQueryMulti<T>({
   required Stream<DbTopic> bus,
   required Set<DbTopic> topics,
   required Future<T> Function() query,
-}) async* {
-  yield* Stream.fromFuture(query());
-  await for (final t in bus) {
-    if (t == DbTopic.all || topics.contains(t)) {
-      yield* Stream.fromFuture(query());
+}) {
+  late final StreamController<T> out;
+  StreamSubscription<DbTopic>? changes;
+  var outdated = true;
+  var running = false;
+
+  Future<void> refresh() async {
+    if (running) return; // the loop below picks up the change
+    running = true;
+    while (outdated && out.hasListener && !out.isPaused) {
+      outdated = false;
+      try {
+        final result = await query();
+        if (!out.isClosed) out.add(result);
+      } catch (e, s) {
+        if (!out.isClosed) out.addError(e, s);
+      }
     }
+    running = false;
   }
+
+  out = StreamController<T>(
+    onListen: () {
+      // Listen before the first query, so no change in between is missed.
+      changes = bus.listen((t) {
+        if (t == DbTopic.all || topics.contains(t)) {
+          outdated = true;
+          refresh();
+        }
+      }, onDone: out.close);
+      refresh();
+    },
+    onResume: refresh,
+    onCancel: () => changes?.cancel(),
+  );
+  return out.stream;
 }
