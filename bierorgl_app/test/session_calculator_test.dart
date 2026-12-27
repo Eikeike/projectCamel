@@ -25,6 +25,14 @@ void main() {
         closeTo((12 * 0.25 + 0.5) / 13, 1e-9));
   });
 
+  test('suggests a standard size within 10 %, else the measured volume', () {
+    expect(SessionCalculatorService.suggestVolume(null), 500);
+    expect(SessionCalculatorService.suggestVolume(215), 200);
+    expect(SessionCalculatorService.suggestVolume(300), 330);
+    expect(SessionCalculatorService.suggestVolume(545), 500);
+    expect(SessionCalculatorService.suggestVolume(420), 420);
+  });
+
   test('no curve from too few or simultaneous ticks', () {
     expect(SessionCalculatorService.flowCurve([1, 2, 3, 4], 200), isEmpty);
     expect(SessionCalculatorService.flowCurve([5, 5, 5, 5, 5], 200), isEmpty);

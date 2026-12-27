@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter/material.dart';
 // WICHTIG: Pfad zu deinem Session Model anpassen!
 import 'package:project_camel/models/session.dart';
+import 'package:project_camel/models/volume_filter.dart';
 import './indicator.dart';
 
 class PieChartSample2 extends ConsumerStatefulWidget {
@@ -67,30 +68,12 @@ class _PieChart2State extends ConsumerState<PieChartSample2> {
             mainAxisAlignment: MainAxisAlignment.end,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: <Widget>[
-              Indicator(
-                color: Theme.of(context).colorScheme.primaryContainer,
-                text: 'Kölsch',
-                isSquare: true,
-              ),
-              const SizedBox(height: 4),
-              Indicator(
-                color: Theme.of(context).colorScheme.secondaryContainer,
-                text: '0.33 L',
-                isSquare: true,
-              ),
-              const SizedBox(height: 4),
-              Indicator(
-                color: Theme.of(context).colorScheme.tertiaryContainer,
-                text: '0.5 L',
-                isSquare: true,
-              ),
-              const SizedBox(height: 4),
-              Indicator(
-                color: Theme.of(context).colorScheme.surfaceContainerHighest,
-                text: '> 0.5 L',
-                isSquare: true,
-              ),
-              const SizedBox(height: 18),
+              for (final slice in _slices(context)) ...[
+                Indicator(
+                    color: slice.color, text: slice.label, isSquare: true),
+                const SizedBox(height: 4),
+              ],
+              const SizedBox(height: 14),
             ],
           ),
           const SizedBox(width: 28),
@@ -99,30 +82,38 @@ class _PieChart2State extends ConsumerState<PieChartSample2> {
     );
   }
 
-  List<PieChartSectionData> showingSections() {
-    // 1. Gesamtanzahl für die Prozentrechnung
-    final total = widget.sessions.length;
+  /// One slice per standard size plus one for everything else.
+  List<({String label, int count, Color color})> _slices(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final colors = [
+      cs.primaryContainer,
+      cs.secondaryContainer,
+      cs.tertiaryContainer,
+    ];
+    int count(bool Function(int ml) matches) =>
+        widget.sessions.where((s) => matches(s.volumeML)).length;
 
-    // 2. Zählen der Daten (wie bisher)
-    final countKoelsch = widget.sessions.where((s) => s.volumeML == 200).length;
-    final count33 = widget.sessions.where((s) => s.volumeML == 330).length;
-    final count50 = widget.sessions.where((s) => s.volumeML == 500).length;
-    final countOther = widget.sessions.where((s) => s.volumeML > 500).length;
-
-    final data = [
+    return [
+      for (final (i, size) in VolumeFilter.sizes.indexed)
+        (
+          label: size.label,
+          count: count((ml) => ml == size.ml),
+          color: colors[i % colors.length],
+        ),
       (
-        count: countKoelsch,
-        color: Theme.of(context).colorScheme.primaryContainer
-      ),
-      (count: count33, color: Theme.of(context).colorScheme.secondaryContainer),
-      (count: count50, color: Theme.of(context).colorScheme.tertiaryContainer),
-      (
-        count: countOther,
-        color: Theme.of(context).colorScheme.surfaceContainerHighest
+        label: 'Andere',
+        count: count((ml) => !VolumeFilter.isStandardSize(ml)),
+        color: cs.surfaceContainerHighest,
       ),
     ];
+  }
 
-    return List.generate(4, (i) {
+  List<PieChartSectionData> showingSections() {
+    // Gesamtanzahl für die Prozentrechnung
+    final total = widget.sessions.length;
+    final data = _slices(context);
+
+    return List.generate(data.length, (i) {
       final isTouched = i == touchedIndex;
       final textTheme = Theme.of(context).textTheme;
       final titleStyle =

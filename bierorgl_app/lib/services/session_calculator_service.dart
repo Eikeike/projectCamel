@@ -1,5 +1,7 @@
 import 'dart:math';
 
+import 'package:project_camel/models/volume_filter.dart';
+
 /// A point of the flow curve, see [SessionCalculatorService.flowCurve].
 typedef FlowPoint = ({double timeS, double flow, double volumeL});
 
@@ -8,12 +10,9 @@ class SessionCalculatorService {
   static int suggestVolume(int? measuredML) {
     if (measuredML == null || measuredML <= 0) return 500;
     const double toleranceFactor = 0.10;
-    bool isInTolerance(int target, int measured) =>
-        (measured - target).abs() <= (target * toleranceFactor);
-
-    if (isInTolerance(200, measuredML)) return 200;
-    if (isInTolerance(330, measuredML)) return 330;
-    if (isInTolerance(500, measuredML)) return 500;
+    for (final VolumeFilter(:ml!) in VolumeFilter.sizes) {
+      if ((measuredML - ml).abs() <= ml * toleranceFactor) return ml;
+    }
     return measuredML;
   }
 

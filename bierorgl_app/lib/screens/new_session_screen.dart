@@ -7,6 +7,7 @@ import 'package:project_camel/auth/auth_providers.dart';
 import 'package:project_camel/providers.dart';
 import 'package:uuid/uuid.dart';
 import 'package:project_camel/models/session.dart';
+import 'package:project_camel/models/volume_filter.dart';
 
 import '../services/session_calculator_service.dart';
 import '../services/session_state_provider.dart';
@@ -377,11 +378,10 @@ class _SessionScreenState extends ConsumerState<SessionScreen> {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceEvenly,
               children: [
-                _volChip('Kölsch', 200, state),
-                _volChip('0,33L', 330, state),
-                _volChip('0,5L', 500, state),
+                for (final size in VolumeFilter.sizes)
+                  _volChip(size.label, size.ml!, state),
                 _volChip(
-                  ![200, 330, 500].contains(state.selectedVolumeML)
+                  !VolumeFilter.isStandardSize(state.selectedVolumeML)
                       ? '${state.selectedVolumeML}ml'
                       : 'Eigene',
                   state.selectedVolumeML,
@@ -509,7 +509,7 @@ class _SessionScreenState extends ConsumerState<SessionScreen> {
   Widget _volChip(String label, int ml, SessionState state,
       {bool isCustom = false}) {
     final bool selected = isCustom
-        ? ![200, 330, 500].contains(state.selectedVolumeML)
+        ? !VolumeFilter.isStandardSize(state.selectedVolumeML)
         : state.selectedVolumeML == ml;
 
     final theme = Theme.of(context);

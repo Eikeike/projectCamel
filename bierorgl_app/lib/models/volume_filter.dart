@@ -10,4 +10,10 @@ enum VolumeFilter {
   /// The volume to match, or null for "all".
   final int? ml;
   final String label;
+
+  /// The standard beer sizes, i.e. everything but [all].
+  static const sizes = [koelsch, l033, l05];
+
+  /// Whether [ml] is one of the [sizes].
+  static bool isStandardSize(int ml) => sizes.any((v) => v.ml == ml);
 }
