@@ -1,61 +1,30 @@
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
+import 'package:project_camel/services/session_calculator_service.dart';
 
 class SessionChart extends StatelessWidget {
-  final List<int> allValues;
-  final double volumeCalibrationValue;
+  /// See SessionCalculatorService.flowCurve. Nothing is shown if it's empty.
+  final List<FlowPoint> curve;
 
-  const SessionChart({
-    super.key,
-    required this.allValues,
-    required this.volumeCalibrationValue,
-  });
+  const SessionChart({super.key, required this.curve});
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    if (allValues.length < 5) return const SizedBox.shrink();
+    if (curve.isEmpty) return const SizedBox.shrink();
 
-    final double volStep =
-        0.5 / (volumeCalibrationValue > 0 ? volumeCalibrationValue : 1.0);
-
-    // ... (Physik-Berechnungen bleiben identisch)
-    List<double> rawFlowValues = [];
-    List<double> timeSpots = [];
-    List<FlSpot> volumeSpots = [const FlSpot(0, 0)];
-    final int t0 = allValues.first;
-
-    for (int i = 1; i < allValues.length; i++) {
-      double currentTimeS = (allValues[i] - t0) / 1000.0;
-      double deltaT = currentTimeS - ((allValues[i - 1] - t0) / 1000.0);
-      if (deltaT > 0) {
-        rawFlowValues.add((volStep / deltaT).clamp(0.0, 5.0));
-        timeSpots.add(currentTimeS);
-        volumeSpots.add(FlSpot(currentTimeS, i * volStep));
-      }
-    }
-
-    List<FlSpot> flowSpots = [];
-    for (int i = 0; i < rawFlowValues.length; i++) {
-      double sum = 0;
-      int count = 0;
-      for (int j = i - 6; j <= i + 6; j++) {
-        if (j >= 0 && j < rawFlowValues.length) {
-          sum += rawFlowValues[j];
-          count++;
-        }
-      }
-      flowSpots.add(FlSpot(timeSpots[i], sum / count));
-    }
-
-    double maxFlow = flowSpots.map((s) => s.y).reduce((a, b) => a > b ? a : b);
-    double maxVol = volumeSpots.last.y;
-    double maxTime = volumeSpots.last.x;
+    final double maxFlow = SessionCalculatorService.peakFlow(curve);
+    final double maxVol = curve.last.volumeL;
+    final double maxTime = curve.last.timeS;
     final double yLeftMax = maxFlow * 1.2;
     final double yRightMax = maxVol * 1.2;
-    List<FlSpot> normalizedVolumeSpots = volumeSpots
-        .map((s) => FlSpot(s.x, (s.y / yRightMax) * yLeftMax))
-        .toList();
+    final flowSpots = [for (final p in curve) FlSpot(p.timeS, p.flow)];
+    // Scaled to the flow axis; the right axis shows the real volume.
+    final normalizedVolumeSpots = [
+      const FlSpot(0, 0),
+      for (final p in curve)
+        FlSpot(p.timeS, (p.volumeL / yRightMax) * yLeftMax),
+    ];
 
     return Column(
       mainAxisSize: MainAxisSize.min,

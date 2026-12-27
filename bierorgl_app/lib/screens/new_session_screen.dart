@@ -53,7 +53,10 @@ class _SessionScreenState extends ConsumerState<SessionScreen> {
       widget.session?.durationMS ?? widget.durationMS ?? 0;
 
   /// The measurement; for a stored run it is loaded in [_loadValues].
-  late List<int> _values = widget.allValues ?? const [];
+  late List<FlowPoint> _curve = _toCurve(widget.allValues ?? const []);
+
+  List<FlowPoint> _toCurve(List<int> values) =>
+      SessionCalculatorService.flowCurve(values, _effectiveCalibrationFactor);
 
   double get _effectiveCalibrationFactor =>
       widget.session?.calibrationFactor?.toDouble() ??
@@ -82,7 +85,7 @@ class _SessionScreenState extends ConsumerState<SessionScreen> {
       final run = await ref.read(sessionRepositoryProvider).getSessionById(id);
       final json = run?.valuesJSON;
       if (json == null || !mounted) return;
-      setState(() => _values = List<int>.from(jsonDecode(json)));
+      setState(() => _curve = _toCurve(List<int>.from(jsonDecode(json))));
     } catch (e) {
       debugPrint('Error loading values: $e');
     }
@@ -320,8 +323,7 @@ class _SessionScreenState extends ConsumerState<SessionScreen> {
     // Stats berechnen
     final avgFlow = SessionCalculatorService.calculateAverageFlow(
         _effectiveDurationMS, state.selectedVolumeML);
-    final peakFlow = SessionCalculatorService.calculatePeakFlow(
-        _values, _effectiveCalibrationFactor);
+    final peakFlow = SessionCalculatorService.peakFlow(_curve);
 
     // Konsistente Abstände definieren
     const double sectionGap = 32.0; // Abstand zwischen Hauptbereichen
@@ -357,10 +359,7 @@ class _SessionScreenState extends ConsumerState<SessionScreen> {
             // 1. Graphen und Stats
             _buildStatCarousel(theme, avgFlow, peakFlow),
             const SizedBox(height: 16),
-            SessionChart(
-              allValues: _values,
-              volumeCalibrationValue: _effectiveCalibrationFactor,
-            ),
+            SessionChart(curve: _curve),
 
             const SizedBox(height: sectionGap), // Großer Abstand
 

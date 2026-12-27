@@ -1,0 +1,33 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:project_camel/services/session_calculator_service.dart';
+
+void main() {
+  test('constant drinking gives a flat flow curve', () {
+    // 200 ticks per 0.5 L, one every 10 ms: 0.0025 L / 0.01 s = 0.25 L/s.
+    final ticks = [for (var i = 0; i <= 200; i++) 1000 + i * 10];
+    final curve = SessionCalculatorService.flowCurve(ticks, 200);
+
+    expect(curve.length, 200);
+    expect(curve.first.timeS, closeTo(0.01, 1e-9));
+    expect(curve.last.timeS, closeTo(2.0, 1e-9));
+    expect(curve.last.volumeL, closeTo(0.5, 1e-9));
+    for (final p in curve) {
+      expect(p.flow, closeTo(0.25, 1e-9));
+    }
+    expect(SessionCalculatorService.peakFlow(curve), closeTo(0.25, 1e-9));
+  });
+
+  test('smooths over the neighbouring ticks', () {
+    // One double-speed gap (0.5 instead of 0.25 L/s) among 13 averaged ones.
+    final ticks = [for (var i = 0; i <= 40; i++) i <= 20 ? i * 10 : i * 10 - 5];
+    final curve = SessionCalculatorService.flowCurve(ticks, 200);
+    expect(SessionCalculatorService.peakFlow(curve),
+        closeTo((12 * 0.25 + 0.5) / 13, 1e-9));
+  });
+
+  test('no curve from too few or simultaneous ticks', () {
+    expect(SessionCalculatorService.flowCurve([1, 2, 3, 4], 200), isEmpty);
+    expect(SessionCalculatorService.flowCurve([5, 5, 5, 5, 5], 200), isEmpty);
+    expect(SessionCalculatorService.peakFlow(const []), 0);
+  });
+}
