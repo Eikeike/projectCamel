@@ -471,83 +471,43 @@ class _UserAvatar extends StatelessWidget {
   }
 }
 
-class _FilterSection extends StatelessWidget {
+class _FilterSection extends ConsumerWidget {
   const _FilterSection();
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final theme = Theme.of(context);
+
     return Column(
       children: [
-        Container(
-          width: double.infinity,
+        Padding(
           padding: const EdgeInsets.only(top: 16, bottom: 10),
           child: Row(
-            mainAxisAlignment: MainAxisAlignment.start,
             children: [
               Icon(Icons.water_drop,
-                  size: 18, color: Theme.of(context).colorScheme.primary),
+                  size: 18, color: theme.colorScheme.primary),
               const SizedBox(width: 8),
               Text(
                 'Filter nach Volumen',
-                style: Theme.of(context)
-                    .textTheme
-                    .titleMedium
-                    ?.copyWith(color: Theme.of(context).colorScheme.onSurface),
+                style: theme.textTheme.titleMedium
+                    ?.copyWith(color: theme.colorScheme.onSurface),
               ),
             ],
           ),
         ),
-        Row(
-          children: [
-            for (final (i, v) in VolumeFilter.values.indexed) ...[
-              if (i > 0) const SizedBox(width: 12),
-              _VolumeChip(value: v),
-            ],
+        SegmentedButton<VolumeFilter>(
+          expandedInsets: EdgeInsets.zero, // full width
+          showSelectedIcon: false,
+          segments: [
+            for (final v in VolumeFilter.values)
+              ButtonSegment(value: v, label: Text(v.label, maxLines: 1)),
           ],
+          selected: {ref.watch(volumeFilterProvider)},
+          onSelectionChanged: (selection) => ref
+              .read(volumeFilterProvider.notifier)
+              .setFilter(selection.single),
         ),
       ],
-    );
-  }
-}
-
-class _VolumeChip extends ConsumerWidget {
-  final VolumeFilter value;
-
-  const _VolumeChip({required this.value});
-
-  String get text => value.label;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final isSelected = ref.watch(volumeFilterProvider) == value;
-    final theme = Theme.of(context);
-    final colorScheme = theme.colorScheme;
-
-    return Expanded(
-      child: GestureDetector(
-        onTap: () => ref.read(volumeFilterProvider.notifier).setFilter(value),
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 200),
-          padding: const EdgeInsets.symmetric(vertical: 8),
-          decoration: BoxDecoration(
-            color: isSelected ? colorScheme.primary : colorScheme.surface,
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(
-              color: isSelected
-                  ? colorScheme.primary
-                  : colorScheme.surfaceContainer,
-            ),
-          ),
-          child: Text(
-            text,
-            textAlign: TextAlign.center,
-            style: theme.textTheme.labelLarge?.copyWith(
-              fontWeight: FontWeight.w600,
-              color: isSelected ? colorScheme.onPrimary : colorScheme.onSurface,
-            ),
-          ),
-        ),
-      ),
     );
   }
 }
