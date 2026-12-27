@@ -259,129 +259,136 @@ class _EventEditScreenState extends ConsumerState<EventEditScreen> {
             ),
         ],
       ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            TextField(
-              controller: _nameController,
-              readOnly: !_isEditing,
-              enabled: _isEditing,
-              decoration: const InputDecoration(
-                labelText: 'Event Name',
-                hintText: 'Z.B. Sommerfest 2026',
-                border: OutlineInputBorder(),
-              ),
-            ),
-            const SizedBox(height: 16),
-            TextField(
-              controller: _descController,
-              readOnly: !_isEditing,
-              enabled: _isEditing,
-              maxLines: 4,
-              minLines: 3,
-              decoration: const InputDecoration(
-                labelText: 'Beschreibung',
-                hintText: 'Kurze Beschreibung (optional)',
-                border: OutlineInputBorder(),
-                alignLabelWithHint: true,
-              ),
-            ),
-            const SizedBox(height: 16),
-            Row(
-              children: [
-                Expanded(
-                  child: TextField(
-                    controller: _dateFromController,
-                    readOnly: true,
+      body: CustomScrollView(
+        slivers: [
+          SliverPadding(
+            padding: const EdgeInsets.all(16),
+            sliver: SliverToBoxAdapter(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  TextField(
+                    controller: _nameController,
+                    readOnly: !_isEditing,
                     enabled: _isEditing,
-                    onTap: _isEditing
-                        ? () => _selectDate(_dateFromController)
-                        : null,
-                    decoration: InputDecoration(
-                      labelText: 'Von (Datum)',
-                      border: const OutlineInputBorder(),
-                      suffixIcon: IconButton(
-                        icon: const Icon(Icons.date_range),
-                        onPressed: _isEditing
-                            ? () => _selectDate(_dateFromController)
-                            : null,
+                    decoration: const InputDecoration(
+                      labelText: 'Event Name',
+                      hintText: 'Z.B. Sommerfest 2026',
+                      border: OutlineInputBorder(),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  TextField(
+                    controller: _descController,
+                    readOnly: !_isEditing,
+                    enabled: _isEditing,
+                    maxLines: 4,
+                    minLines: 3,
+                    decoration: const InputDecoration(
+                      labelText: 'Beschreibung',
+                      hintText: 'Kurze Beschreibung (optional)',
+                      border: OutlineInputBorder(),
+                      alignLabelWithHint: true,
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: _dateFromController,
+                          readOnly: true,
+                          enabled: _isEditing,
+                          onTap: _isEditing
+                              ? () => _selectDate(_dateFromController)
+                              : null,
+                          decoration: InputDecoration(
+                            labelText: 'Von (Datum)',
+                            border: const OutlineInputBorder(),
+                            suffixIcon: IconButton(
+                              icon: const Icon(Icons.date_range),
+                              onPressed: _isEditing
+                                  ? () => _selectDate(_dateFromController)
+                                  : null,
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: TextField(
+                          controller: _dateToController,
+                          readOnly: true,
+                          enabled: _isEditing,
+                          onTap: _isEditing
+                              ? () => _selectDate(_dateToController)
+                              : null,
+                          decoration: InputDecoration(
+                            labelText: 'Bis (Datum)',
+                            border: const OutlineInputBorder(),
+                            suffixIcon: IconButton(
+                              icon: const Icon(Icons.date_range),
+                              onPressed: _isEditing
+                                  ? () => _selectDate(_dateToController)
+                                  : null,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 24),
+                  Text('Veranstaltungsort',
+                      style: theme.textTheme.titleMedium
+                          ?.copyWith(fontWeight: FontWeight.bold)),
+                  const SizedBox(height: 8),
+                  _buildLocationMap(theme),
+                  if (_selectedLocation != null)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 8.0),
+                      child: Text(
+                        '${_selectedLocation!.latitude.toStringAsFixed(6)}, ${_selectedLocation!.longitude.toStringAsFixed(6)}',
+                        style: theme.textTheme.bodySmall
+                            ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
                       ),
                     ),
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: TextField(
-                    controller: _dateToController,
-                    readOnly: true,
-                    enabled: _isEditing,
-                    onTap: _isEditing
-                        ? () => _selectDate(_dateToController)
-                        : null,
-                    decoration: InputDecoration(
-                      labelText: 'Bis (Datum)',
-                      border: const OutlineInputBorder(),
-                      suffixIcon: IconButton(
-                        icon: const Icon(Icons.date_range),
-                        onPressed: _isEditing
-                            ? () => _selectDate(_dateToController)
-                            : null,
+                  const SizedBox(height: 24),
+                  if (_isEditing) ...[
+                    SizedBox(
+                      width: double.infinity,
+                      child: ElevatedButton(
+                        onPressed: _save,
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 12),
+                          child: Text(
+                            widget.event == null ? 'Event erstellen' : 'Speichern',
+                          ),
+                        ),
                       ),
                     ),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 24),
-            Text('Veranstaltungsort',
-                style: theme.textTheme.titleMedium
-                    ?.copyWith(fontWeight: FontWeight.bold)),
-            const SizedBox(height: 8),
-            _buildLocationMap(theme),
-            if (_selectedLocation != null)
-              Padding(
-                padding: const EdgeInsets.only(top: 8.0),
-                child: Text(
-                  '${_selectedLocation!.latitude.toStringAsFixed(6)}, ${_selectedLocation!.longitude.toStringAsFixed(6)}',
-                  style: theme.textTheme.bodySmall
-                      ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
-                ),
-              ),
-            const SizedBox(height: 24),
-            if (_isEditing) ...[
-              SizedBox(
-                width: double.infinity,
-                child: ElevatedButton(
-                  onPressed: _save,
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 12),
-                    child: Text(
-                      widget.event == null ? 'Event erstellen' : 'Speichern',
+                    const SizedBox(height: 8),
+                  ],
+                  if (widget.event != null && _isEditing)
+                    SizedBox(
+                      width: double.infinity,
+                      child: TextButton(
+                        onPressed: _delete,
+                        child: Text(
+                          'Löschen',
+                          style: TextStyle(color: theme.colorScheme.error),
+                        ),
+                      ),
                     ),
-                  ),
-                ),
+                ],
               ),
-              const SizedBox(height: 8),
-            ],
-            if (widget.event != null && _isEditing)
-              SizedBox(
-                width: double.infinity,
-                child: TextButton(
-                  onPressed: _delete,
-                  child: Text(
-                    'Löschen',
-                    style: TextStyle(color: theme.colorScheme.error),
-                  ),
-                ),
-              ),
-            if (!_isEditing && widget.event != null) ...[
-              const SizedBox(height: 32),
-              _buildSessionHistory(),
-            ],
-          ],
-        ),
+            ),
+          ),
+          if (!_isEditing && widget.event != null)
+            SliverPadding(
+              padding: const EdgeInsets.all(16),
+              sliver: _buildSessionHistory(),
+            ),
+        ],
       ),
     );
   }
@@ -505,60 +512,56 @@ class _EventEditScreenState extends ConsumerState<EventEditScreen> {
     );
   }
 
+  /// A sliver, see [SliverSessionList].
   Widget _buildSessionHistory() {
     final eventSessionsAsync =
         ref.watch(sessionsByEventIDProvider(widget.event!.id));
-    final cs = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+    final cs = theme.colorScheme;
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        SizedBox(
-          width: double.infinity,
-          child: Text(
-            'Verlauf',
-            style: Theme.of(context)
-                .textTheme
-                .titleMedium
-                ?.copyWith(fontWeight: FontWeight.bold),
-          ),
-        ),
-        const SizedBox(height: 12),
-        eventSessionsAsync.when(
-          loading: () => SizedBox(
-            width: double.infinity,
-            child: Center(
-              child: CircularProgressIndicator(color: cs.primary),
+    return SliverMainAxisGroup(
+      slivers: [
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: Text(
+              'Verlauf',
+              style: theme.textTheme.titleMedium
+                  ?.copyWith(fontWeight: FontWeight.bold),
             ),
           ),
-          error: (err, stack) => Text(
-            'Fehler beim Laden der Sessions',
-            style: TextStyle(color: cs.error),
+        ),
+        eventSessionsAsync.when(
+          loading: () => SliverToBoxAdapter(
+            child: Center(child: CircularProgressIndicator(color: cs.primary)),
+          ),
+          error: (err, stack) => SliverToBoxAdapter(
+            child: Text(
+              'Fehler beim Laden der Sessions',
+              style: TextStyle(color: cs.error),
+            ),
           ),
           data: (sessions) {
             if (sessions.isEmpty) {
-              return Text(
-                'Keine Sessions für dieses Event',
-                style: TextStyle(color: cs.onSurfaceVariant),
+              return SliverToBoxAdapter(
+                child: Text(
+                  'Keine Sessions für dieses Event',
+                  style: TextStyle(color: cs.onSurfaceVariant),
+                ),
               );
             }
 
-            return SizedBox(
-              width: double.infinity,
-              child: SessionList(
-                key: const PageStorageKey('sessionsByEventList'),
-                sessions: sessions,
-                embedded: true,
-                showEvent: false,
-                onSessionTap: (session) {
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (_) => SessionScreen(session: session),
-                    ),
-                  );
-                },
-              ),
+            return SliverSessionList(
+              sessions: sessions,
+              showEvent: false,
+              onSessionTap: (session) {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => SessionScreen(session: session),
+                  ),
+                );
+              },
             );
           },
         ),

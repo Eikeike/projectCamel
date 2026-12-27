@@ -170,44 +170,51 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                         ? topEvents.first
                         : null;
 
-                return SingleChildScrollView(
+                return CustomScrollView(
                   controller: _scrollController,
-                  padding: const EdgeInsets.fromLTRB(20, 10, 20, 20),
-                  child: Column(
-                    children: [
-                      const _SettingsButton(),
+                  slivers: [
+                    SliverPadding(
+                      padding: const EdgeInsets.fromLTRB(20, 10, 20, 24),
+                      sliver: SliverToBoxAdapter(
+                        child: Column(
+                          children: [
+                            const _SettingsButton(),
 
-                      // Statische User Info
-                      _UserInfoHeader(user: user),
-                      const SizedBox(height: 24),
+                            // Statische User Info
+                            _UserInfoHeader(user: user),
+                            const SizedBox(height: 24),
 
-                      // Filter Section
-                      const _FilterSection(),
-                      const SizedBox(height: 24),
+                            // Filter Section
+                            const _FilterSection(),
+                            const SizedBox(height: 24),
 
-                      // Stats Grid
-                      _StatsSection(allSessions: allSessions),
-                      const SizedBox(height: 24),
+                            // Stats Grid
+                            _StatsSection(allSessions: allSessions),
+                            const SizedBox(height: 24),
 
-                      // Charts
-                      RepaintBoundary(
-                        child: _PieChartSection(allSessions: allSessions),
+                            // Charts
+                            RepaintBoundary(
+                              child: _PieChartSection(allSessions: allSessions),
+                            ),
+                            const SizedBox(height: 24),
+
+                            // MAP CARD (Nur Light Mode)
+                            _LocationsCard(sessions: allSessions),
+                            const SizedBox(height: 24),
+
+                            // Top Event
+                            _MostEventCard(mostEvent: mostFrequentEvent),
+                          ],
+                        ),
                       ),
-                      const SizedBox(height: 24),
+                    ),
 
-                      // MAP CARD (Nur Light Mode)
-                      _LocationsCard(sessions: allSessions),
-                      const SizedBox(height: 24),
-
-                      // Top Event
-                      _MostEventCard(mostEvent: mostFrequentEvent),
-                      const SizedBox(height: 24),
-
-                      // History
-                      _HistorySection(sessions: allSessions),
-                      const SizedBox(height: 40),
-                    ],
-                  ),
+                    // History
+                    SliverPadding(
+                      padding: const EdgeInsets.fromLTRB(20, 0, 20, 60),
+                      sliver: _HistorySection(sessions: allSessions),
+                    ),
+                  ],
                 );
               },
             );
@@ -841,6 +848,7 @@ class _MostEventCard extends ConsumerWidget {
   }
 }
 
+/// A sliver, see [SliverSessionList].
 class _HistorySection extends StatelessWidget {
   final List<Session> sessions;
   const _HistorySection({required this.sessions});
@@ -849,31 +857,28 @@ class _HistorySection extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
 
-    if (sessions.isEmpty) {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          _buildTitle(context),
-          const SizedBox(height: 12),
-          Text(
-            'Keine Sessions in der Historie',
-            style: TextStyle(color: theme.colorScheme.onSurfaceVariant),
+    return SliverMainAxisGroup(
+      slivers: [
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: Text(
+              'Verlauf',
+              style: theme.textTheme.titleMedium
+                  ?.copyWith(fontWeight: FontWeight.bold),
+            ),
+          ),
+        ),
+        if (sessions.isEmpty)
+          SliverToBoxAdapter(
+            child: Text(
+              'Keine Sessions in der Historie',
+              style: TextStyle(color: theme.colorScheme.onSurfaceVariant),
+            ),
           )
-        ],
-      );
-    }
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        _buildTitle(context),
-        const SizedBox(height: 12),
-        SizedBox(
-          width: double.infinity,
-          child: SessionList(
-            key: const PageStorageKey('sessionsByUserList'),
+        else
+          SliverSessionList(
             sessions: sessions,
-            embedded: true,
             showAvatar: false,
             onSessionTap: (session) {
               Navigator.push(
@@ -884,21 +889,7 @@ class _HistorySection extends StatelessWidget {
               );
             },
           ),
-        ),
       ],
-    );
-  }
-
-  Widget _buildTitle(BuildContext context) {
-    return SizedBox(
-      width: double.infinity,
-      child: Text(
-        'Verlauf',
-        style: Theme.of(context)
-            .textTheme
-            .titleMedium
-            ?.copyWith(fontWeight: FontWeight.bold),
-      ),
     );
   }
 }
