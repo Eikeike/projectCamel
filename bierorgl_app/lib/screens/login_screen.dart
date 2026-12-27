@@ -7,14 +7,14 @@ import 'package:project_camel/auth/auth_providers.dart';
 import 'package:project_camel/services/database_helper.dart';
 import 'package:project_camel/widgets/feedback.dart';
 import 'package:project_camel/widgets/login_form.dart';
+import 'package:project_camel/widgets/unauthed/auth_header.dart';
 
 class LoginScreen extends ConsumerWidget {
   const LoginScreen({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final keyboardHeight = MediaQuery.of(context).viewInsets.bottom;
-    final keyboardOpen = keyboardHeight > 80; // wichtig!
+    final keyboardOpen = AuthHeader.isKeyboardOpen(context);
 
     ref.listen<AuthState>(
       authControllerProvider,
@@ -35,8 +35,6 @@ class LoginScreen extends ConsumerWidget {
       },
     );
 
-    const anim = Duration(milliseconds: 0);
-
     return Scaffold(
       resizeToAvoidBottomInset: true,
       backgroundColor: Theme.of(context).colorScheme.surface,
@@ -46,65 +44,12 @@ class LoginScreen extends ConsumerWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
-              AnimatedContainer(
-                duration: anim,
-                height: keyboardOpen ? 20 : 60,
+              AuthHeader(
+                title: 'BIERORGL',
+                subtitle: 'Anmelden um fortzufahren',
+                compact: keyboardOpen,
               ),
-
-              AnimatedContainer(
-                duration: anim,
-                height: keyboardOpen ? 0 : 150,
-                child: Opacity(
-                  opacity: keyboardOpen ? 0 : 1,
-                  child: ColorFiltered(
-                    colorFilter: ColorFilter.mode(
-                      Theme.of(context).colorScheme.primary,
-                      BlendMode.srcIn,
-                    ),
-                    child: Image.asset(
-                      'assets/images/Logo_ohneText.png',
-                      width: 150,
-                      height: 150,
-                    ),
-                  ),
-                ),
-              ),
-
-              AnimatedContainer(
-                duration: anim,
-                height: keyboardOpen ? 16 : 48,
-              ),
-
-              Text(
-                'BIERORGL',
-                style: Theme.of(context).textTheme.displaySmall?.copyWith(
-                      fontWeight: FontWeight.w900,
-                      color: Theme.of(context).colorScheme.primary,
-                      height: 1.1,
-                      letterSpacing: -0.5,
-                    ),
-              ),
-
-              AnimatedContainer(
-                duration: anim,
-                height: keyboardOpen ? 6 : 12,
-              ),
-
-              Text(
-                'Anmelden um fortzufahren',
-                style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                      color: Theme.of(context)
-                          .colorScheme
-                          .onSurfaceVariant
-                          .withOpacity(0.7),
-                      fontWeight: FontWeight.w500,
-                    ),
-              ),
-
-              AnimatedContainer(
-                duration: anim,
-                height: keyboardOpen ? 20 : 48,
-              ),
+              SizedBox(height: keyboardOpen ? 20 : 48),
 
               const LoginForm(),
 

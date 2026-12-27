@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:project_camel/auth/auth_providers.dart';
 import 'package:project_camel/widgets/feedback.dart';
+import 'package:project_camel/widgets/unauthed/auth_header.dart';
 import 'package:project_camel/widgets/unauthed/register_form.dart';
 
 class RegisterScreen extends ConsumerWidget {
@@ -31,26 +32,10 @@ class RegisterScreen extends ConsumerWidget {
           padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 24),
           keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
           children: [
-            Text(
-              'BIERORGL',
-              textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.displaySmall?.copyWith(
-                    fontWeight: FontWeight.w900,
-                    color: Theme.of(context).colorScheme.primary,
-                    letterSpacing: -0.5,
-                  ),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              'Konto erstellen',
-              textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                    color: Theme.of(context)
-                        .colorScheme
-                        .onSurfaceVariant
-                        .withOpacity(0.7),
-                    fontWeight: FontWeight.w500,
-                  ),
+            const AuthHeader(
+              title: 'BIERORGL',
+              subtitle: 'Konto erstellen',
+              showLogo: false,
             ),
             const SizedBox(height: 32),
             const RegisterForm(),
