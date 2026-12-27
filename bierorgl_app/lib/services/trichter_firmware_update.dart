@@ -166,10 +166,6 @@ class FirmwareUpdateNotifier extends Notifier<FirmwareUpdateState> {
     _updateManager = null;
   }
 
-  void dismissSuccess() {
-    state = state.copyWith(isSuccess: false);
-  }
-
   Future<void> checkForUpdates(String currentVersion) async {
     final checkKey = currentVersion;
     if (_lastCheckKey == checkKey &&

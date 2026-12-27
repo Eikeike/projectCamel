@@ -201,54 +201,6 @@ Future<void> connect(BluetoothDevice device) async {
   }
   }
 
-  /// Scans for a specific device ID and connects to it.
-  /// Used for seamless reconnection after a firmware update.
-  Future<void> connectById(String deviceId) async {
-    // 1. Check if we are already doing something
-    if (state.status == TrichterConnectionStatus.connecting ||
-        state.status == TrichterConnectionStatus.connected) return;
-
-    state = state.copyWith(
-        status: TrichterConnectionStatus.connecting, 
-        error: "Suche Trichter..."
-    );
-
-    try {
-      BluetoothDevice? targetDevice;
-
-      // 2. Start scanning
-      // We look for the device in the results
-      var subscription = FlutterBluePlus.onScanResults.listen((results) {
-        for (ScanResult r in results) {
-          if (r.device.remoteId.toString() == deviceId) {
-            targetDevice = r.device;
-            FlutterBluePlus.stopScan(); // Found it, stop scanning
-          }
-        }
-      });
-
-      // Start the physical scan
-      await FlutterBluePlus.startScan(timeout: const Duration(seconds: 10));
-      
-      // Wait for scan to finish or device to be found
-      await FlutterBluePlus.isScanning.where((scanning) => scanning == false).first;
-      await subscription.cancel();
-
-      if (targetDevice != null) {
-        // 3. Reuse your existing connect logic
-        await connect(targetDevice!);
-      } else {
-        throw Exception("Trichter nicht gefunden. Bitte manuell verbinden.");
-      }
-    } catch (e) {
-      state = state.copyWith(
-        status: TrichterConnectionStatus.error,
-        error: e.toString(),
-      );
-    }
-  }
-
-
 Future<void> disconnect() async {
     final device = state.connectedDevice;
     final characteristic = _statusCharacteristic;
