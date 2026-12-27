@@ -9,9 +9,6 @@ import 'package:project_camel/providers.dart';
 import '../services/trichter_connection_service.dart';
 import '../services/trichter_data_handler.dart';
 import '../services/trichter_firmware_update.dart';
-import '../services/debug_mode_provider.dart';
-import '../models/debug_measurement.dart';
-import 'debug_measurement_screen.dart';
 import 'new_session_screen.dart';
 import 'settings_screen.dart';
 import '../theme/success_colors.dart';
@@ -61,62 +58,6 @@ class _TrichternScreenState extends ConsumerState<TrichternScreen> {
           .read(firmwareUpdateProvider.notifier)
           .checkForUpdates(connection.firmwareVersion!);
     });
-  }
-
-  void _handleSessionFinished(TrichterDataState next) {
-    final calculatedVolumeML = calculateVolumeML(
-        next.msValues.length, next.volumeCalibrationFactor);
-
-    if (mounted) {
-      // Debug-Ausgaben (könnten in Production entfernt werden)
-      debugPrint("--- SESSION FINISHED ---");
-      debugPrint(
-          "Dauer: ${next.lastDurationMS}ms | Ticks: ${next.msValues.length}");
-
-      final bool debugModeEnabled = ref.read(debugModeProvider);
-      final Widget measurementScreen = debugModeEnabled
-          ? DebugMeasurementScreen(
-              measurement: DebugMeasurement(
-                temperatureMilliC: next.temperatureMilliC,
-                rawTicks: next.rawTicks,
-                durationMS: next.lastDurationMS,
-                volumeCalibrationFactor: next.volumeCalibrationFactor,
-              ),
-            )
-          : SessionScreen(
-              durationMS: next.lastDurationMS,
-              allValues: next.msValues,
-              calibrationFactor: next.volumeCalibrationFactor?.toDouble(),
-              calculatedVolumeML: calculatedVolumeML,
-            );
-
-      Navigator.push(
-        context,
-        MaterialPageRoute(
-          builder: (context) => measurementScreen,
-        ),
-      ).then((_) => _onReturnFromSession());
-    }
-  }
-
-  void _onReturnFromSession() {
-    if (!mounted) return;
-
-    // Reset Logic direkt hier, statt via Flags im Build-Cycle
-    final connNotifier = ref.read(trichterConnectionProvider.notifier);
-    final dataNotifier = ref.read(trichterDataHandlerProvider.notifier);
-    final connState = ref.read(trichterConnectionProvider);
-
-    dataNotifier.resetSession();
-
-    // Force Ready falls nötig
-    if (connState.deviceStatus == TrichterDeviceStatus.sending ||
-        connState.deviceStatus == TrichterDeviceStatus.running) {
-      connNotifier.requestState(TrichterDeviceStatus.ready);
-    }
-
-    // State Refresh
-    connNotifier.queryCurrentDeviceState();
   }
 
   @override
@@ -224,28 +165,6 @@ class _TrichternScreenState extends ConsumerState<TrichternScreen> {
         }
       },
     );
-
-    // --- LISTENER (Navigation & Fehler) ---
-    // Wir hören hier nur auf spezifische Änderungen für Events
-    ref.listen<TrichterDataState>(trichterDataHandlerProvider,
-        (previous, next) {
-      // Navigation
-      final wasJustFinished = (previous?.isSessionFinished == false &&
-          next.isSessionFinished == true);
-      if (wasJustFinished && next.lastDurationMS > 0) {
-        _handleSessionFinished(next);
-      }
-
-      // Fehlerbehandlung
-      if (next.error != null && previous?.error == null) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(next.error!),
-            backgroundColor: Theme.of(context).colorScheme.error,
-          ),
-        );
-      }
-    });
 
     // ===========================================================================
     // 2. UI LAYOUT
