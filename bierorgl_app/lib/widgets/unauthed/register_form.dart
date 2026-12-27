@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:project_camel/auth/auth_providers.dart';
 import 'package:project_camel/core/constants.dart';
+import 'package:project_camel/widgets/feedback.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 class RegisterForm extends ConsumerStatefulWidget {
@@ -41,19 +42,13 @@ class _RegisterFormState extends ConsumerState<RegisterForm> {
       mode: LaunchMode.externalApplication,
     );
     if (!ok && mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Konnte Link nicht öffnen')),
-      );
+      showSnack(context, 'Konnte Link nicht öffnen');
     }
   }
 
   Future<void> _submit() async {
     if (!_acceptedPrivacy) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Bitte akzeptiere die Datenschutzbedingungen.'),
-        ),
-      );
+      showSnack(context, 'Bitte akzeptiere die Datenschutzbedingungen.');
       return;
     }
 
@@ -65,24 +60,17 @@ class _RegisterFormState extends ConsumerState<RegisterForm> {
     final confirmPassword = _confirmPasswordController.text;
 
     if (email.isEmpty || username.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Bitte E-Mail und Username eingeben')),
-      );
+      showSnack(context, 'Bitte E-Mail und Username eingeben');
       return;
     }
 
     if (password.isEmpty || confirmPassword.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-            content: Text('Bitte Passwort und Bestätigung eingeben')),
-      );
+      showSnack(context, 'Bitte Passwort und Bestätigung eingeben');
       return;
     }
 
     if (password != confirmPassword) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Passwörter stimmen nicht überein')),
-      );
+      showSnack(context, 'Passwörter stimmen nicht überein');
       return;
     }
 

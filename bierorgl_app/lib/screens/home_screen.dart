@@ -9,6 +9,7 @@ import 'package:project_camel/services/auto_sync_controller.dart';
 import 'package:project_camel/services/debug_mode_provider.dart';
 import 'package:project_camel/services/trichter_connection_service.dart';
 import 'package:project_camel/services/trichter_data_handler.dart';
+import 'package:project_camel/widgets/feedback.dart';
 import 'trichtern_screen.dart';
 import 'leaderboard_screen.dart';
 import 'profile_screen.dart';
@@ -82,12 +83,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         _openMeasurement(next);
       }
       if (next.error != null && previous?.error == null) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(next.error!),
-            backgroundColor: Theme.of(context).colorScheme.error,
-          ),
-        );
+        showSnack(context, next.error!, type: SnackType.error);
       }
     });
 

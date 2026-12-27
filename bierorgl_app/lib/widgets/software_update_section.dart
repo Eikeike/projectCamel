@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../services/trichter_firmware_update.dart';
 import '../services/trichter_connection_service.dart';
 import '../theme/success_colors.dart';
+import 'feedback.dart';
 import 'section.dart';
 
 class FirmwareUpdateSection extends ConsumerStatefulWidget {
@@ -223,12 +224,8 @@ class _FirmwareUpdateSectionState extends ConsumerState<FirmwareUpdateSection> {
                                       .performUpdate(deviceId);
                                 } else {
                                   // Try to reconnect first
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                    const SnackBar(
-                                      content: Text(
-                                          'Bitte verbinde dich zuerst mit dem Trichter'),
-                                    ),
-                                  );
+                                  showSnack(context,
+                                      'Bitte verbinde dich zuerst mit dem Trichter');
                                 }
                               },
                               icon: const Icon(Icons.refresh),

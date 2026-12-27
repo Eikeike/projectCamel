@@ -10,6 +10,7 @@ import 'auth/auth_providers.dart'; // Hier ist dein authControllerProvider
 import 'screens/login_screen.dart';
 import 'screens/home_screen.dart';
 import 'widgets/environment_badge.dart';
+import 'widgets/feedback.dart';
 
 // Core & Theme Imports
 import 'theme/success_colors.dart';
@@ -182,8 +183,7 @@ class _AuthGateState extends ConsumerState<AuthGate> {
       if (notice != null && !isAuthed) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (!mounted) return;
-          ScaffoldMessenger.of(context)
-              .showSnackBar(SnackBar(content: Text(notice)));
+          showSnack(context, notice);
           ref.read(authControllerProvider.notifier).consumeNotice();
         });
       }

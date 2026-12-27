@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:project_camel/auth/auth_providers.dart';
+import 'package:project_camel/widgets/feedback.dart';
 import 'package:project_camel/widgets/unauthed/register_form.dart';
 
 class RegisterScreen extends ConsumerWidget {
@@ -18,9 +19,7 @@ class RegisterScreen extends ConsumerWidget {
 
       if (prev?.errorMessage != next.errorMessage &&
           next.errorMessage != null) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(next.errorMessage!)),
-        );
+        showSnack(context, next.errorMessage!);
       }
     });
 

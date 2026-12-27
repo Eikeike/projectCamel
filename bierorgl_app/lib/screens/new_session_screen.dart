@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:project_camel/auth/auth_providers.dart';
 import 'package:project_camel/providers.dart';
+import 'package:project_camel/widgets/feedback.dart';
 import 'package:uuid/uuid.dart';
 import 'package:project_camel/models/session.dart';
 import 'package:project_camel/models/volume_filter.dart';
@@ -166,11 +167,8 @@ class _SessionScreenState extends ConsumerState<SessionScreen> {
     final notifier = ref.read(sessionStateProvider.notifier);
 
     if (state.selectedUserID == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-            content: const Text('Wer hat getrichtert? Bitte User wählen.'),
-            backgroundColor: Theme.of(context).colorScheme.error),
-      );
+      showSnack(context, 'Wer hat getrichtert? Bitte User wählen.',
+          type: SnackType.error);
       return;
     }
 
@@ -202,14 +200,12 @@ class _SessionScreenState extends ConsumerState<SessionScreen> {
 
       if (!mounted) return;
 
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(widget.session == null
+      showSnack(
+          context,
+          widget.session == null
               ? 'Ergebnis gespeichert!'
-              : 'Änderungen gespeichert'),
-          backgroundColor: Theme.of(context).colorScheme.primary,
-        ),
-      );
+              : 'Änderungen gespeichert',
+          type: SnackType.success);
 
       // Wenn neu -> schließen. Wenn edit -> Modus beenden.
       if (widget.session == null) {
@@ -219,8 +215,7 @@ class _SessionScreenState extends ConsumerState<SessionScreen> {
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('Fehler: $e')));
+        showSnack(context, 'Fehler: $e');
       }
     } finally {
       if (mounted) notifier.setSaving(false);
@@ -236,34 +231,21 @@ class _SessionScreenState extends ConsumerState<SessionScreen> {
       return;
     }
 
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Trichterung löschen?'),
-        content: const Text('Dieser Eintrag wird gelöscht.'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Abbrechen'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: Text('Löschen',
-                style: TextStyle(color: Theme.of(context).colorScheme.error)),
-          ),
-        ],
-      ),
+    final ok = await confirm(
+      context,
+      title: 'Trichterung löschen?',
+      message: 'Dieser Eintrag wird gelöscht.',
+      action: 'Löschen',
+      destructive: true,
     );
-
-    if (ok != true) return;
+    if (!ok) return;
 
     await ref
         .read(sessionRepositoryProvider)
         .markSessionAsDeleted(widget.session!.id);
 
     if (!mounted) return;
-    ScaffoldMessenger.of(context)
-        .showSnackBar(const SnackBar(content: Text('Eintrag gelöscht.')));
+    showSnack(context, 'Eintrag gelöscht.');
     Navigator.pop(context);
   }
 
@@ -567,8 +549,7 @@ class _SessionScreenState extends ConsumerState<SessionScreen> {
                 if (context.mounted) Navigator.pop(context);
               } catch (e) {
                 if (context.mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-                      content: Text('Gast konnte nicht angelegt werden: $e')));
+                  showSnack(context, 'Gast konnte nicht angelegt werden: $e');
                 }
               }
             },

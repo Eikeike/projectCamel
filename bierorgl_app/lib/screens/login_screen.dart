@@ -5,6 +5,7 @@ import 'package:project_camel/screens/register_screen.dart';
 
 import 'package:project_camel/auth/auth_providers.dart';
 import 'package:project_camel/services/database_helper.dart';
+import 'package:project_camel/widgets/feedback.dart';
 import 'package:project_camel/widgets/login_form.dart';
 
 class LoginScreen extends ConsumerWidget {
@@ -28,9 +29,7 @@ class LoginScreen extends ConsumerWidget {
         if (previous?.errorMessage != next.errorMessage &&
             next.errorMessage != null) {
           if (context.mounted) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(content: Text(next.errorMessage!)),
-            );
+            showSnack(context, next.errorMessage!);
           }
         }
       },

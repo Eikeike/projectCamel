@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:project_camel/core/environment.dart';
 import 'package:project_camel/models/session.dart';
 import 'package:project_camel/providers.dart';
+import 'package:project_camel/widgets/feedback.dart';
 import '../services/trichter_connection_service.dart';
 import '../services/trichter_data_handler.dart';
 import '../services/trichter_firmware_update.dart';
@@ -268,9 +269,7 @@ class _SimulateSessionButton extends ConsumerWidget {
 
     if (!context.mounted) return;
     if (candidates.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-        content: Text('Keine gespeicherten Sessions mit Messwerten gefunden.'),
-      ));
+      showSnack(context, 'Keine gespeicherten Sessions mit Messwerten gefunden.');
       return;
     }
 

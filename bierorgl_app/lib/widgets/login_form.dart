@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:project_camel/auth/auth_providers.dart';
+import 'package:project_camel/widgets/feedback.dart';
 
 class LoginForm extends ConsumerStatefulWidget {
   const LoginForm({super.key});
@@ -27,9 +28,7 @@ class _LoginFormState extends ConsumerState<LoginForm> {
     final password = _passwordController.text;
 
     if (email.isEmpty || password.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Bitte E-Mail und Passwort eingeben')),
-      );
+      showSnack(context, 'Bitte E-Mail und Passwort eingeben');
       return;
     }
 

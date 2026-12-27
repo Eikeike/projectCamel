@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:project_camel/auth/auth_providers.dart';
+import 'package:project_camel/widgets/feedback.dart';
 
 class PasswordResetForm extends ConsumerStatefulWidget {
   const PasswordResetForm({super.key});
@@ -23,9 +24,7 @@ class _PasswordResetFormState extends ConsumerState<PasswordResetForm> {
 
     final email = _emailController.text.trim();
     if (email.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Bitte E-Mail eingeben')),
-      );
+      showSnack(context, 'Bitte E-Mail eingeben');
       return;
     }
 
@@ -36,11 +35,7 @@ class _PasswordResetFormState extends ConsumerState<PasswordResetForm> {
 
       if (!mounted) return;
 
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Reset-Link wurde gesendet (falls account vorhanden).'),
-        ),
-      );
+      showSnack(context, 'Reset-Link wurde gesendet (falls account vorhanden).');
 
       // ⬅️ GO BACK TO LOGIN
       await Future.delayed(const Duration(milliseconds: 600));

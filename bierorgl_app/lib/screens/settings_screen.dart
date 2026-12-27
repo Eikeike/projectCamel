@@ -4,6 +4,7 @@ import 'package:project_camel/auth/auth_providers.dart';
 import 'package:project_camel/providers.dart';
 import '../core/constants.dart';
 import '../theme/theme_provider.dart';
+import '../widgets/feedback.dart';
 import '../widgets/section.dart';
 import '../widgets/software_update_section.dart';
 // Importiere den neuen Provider hier (Pfad ggf. anpassen):
@@ -414,7 +415,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                         style: TextStyle(
                             color: Theme.of(context).colorScheme.error,
                             fontWeight: FontWeight.w500)),
-                    onTap: () => _showLogoutDialog(context, ref),
+                    onTap: _logout,
                   ),
                   const Divider(indent: 16, endIndent: 16, height: 1),
                   ListTile(
@@ -438,28 +439,15 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
 
   // --- HILFSMETHODEN FÜR DIALOGE ---
 
-  void _showLogoutDialog(BuildContext context, WidgetRef ref) {
-    showDialog(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Abmelden?'),
-        content: const Text('Möchtest du dich wirklich aus der App abmelden?'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Abbrechen'),
-          ),
-          TextButton(
-            onPressed: () async {
-              Navigator.pop(context);
-              debugPrint("User hat Logout geklickt");
-              await ref.read(authControllerProvider.notifier).logout();
-            },
-            child: const Text('Abmelden'),
-          ),
-        ],
-      ),
+  Future<void> _logout() async {
+    final ok = await confirm(
+      context,
+      title: 'Abmelden?',
+      message: 'Möchtest du dich wirklich aus der App abmelden?',
+      action: 'Abmelden',
     );
+    if (!ok || !mounted) return;
+    await ref.read(authControllerProvider.notifier).logout();
   }
 
   void _showDeleteAccountDialog(BuildContext context) {

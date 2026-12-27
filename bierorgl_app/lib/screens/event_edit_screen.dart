@@ -7,6 +7,7 @@ import 'package:project_camel/auth/auth_providers.dart';
 import 'package:project_camel/models/event.dart';
 import 'package:project_camel/providers.dart';
 import 'package:project_camel/screens/new_session_screen.dart';
+import 'package:project_camel/widgets/feedback.dart';
 import 'package:project_camel/widgets/location_picker.dart';
 import 'package:project_camel/widgets/section.dart';
 import 'package:project_camel/widgets/session_list.dart';
@@ -141,13 +142,8 @@ class _EventEditScreenState extends ConsumerState<EventEditScreen> {
   }
 
   Future<void> _save() async {
-    final theme = Theme.of(context);
-
     if (_nameController.text.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: const Text('Name fehlt!'),
-        backgroundColor: theme.colorScheme.error,
-      ));
+      showSnack(context, 'Name fehlt!', type: SnackType.error);
       return;
     }
 
@@ -171,11 +167,9 @@ class _EventEditScreenState extends ConsumerState<EventEditScreen> {
     await ref.read(eventRepositoryProvider).saveEventForSync(event);
 
     if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text(
-            widget.event == null ? 'Event erstellt' : 'Änderungen gespeichert'),
-        backgroundColor: theme.colorScheme.primary,
-      ));
+      showSnack(context,
+          widget.event == null ? 'Event erstellt' : 'Änderungen gespeichert',
+          type: SnackType.success);
       Navigator.pop(context);
     }
   }
@@ -394,38 +388,21 @@ class _EventEditScreenState extends ConsumerState<EventEditScreen> {
   Future<void> _delete() async {
     if (widget.event == null) return;
 
-    final theme = Theme.of(context);
-
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Event löschen?'),
-        content: const Text('Dieses Event wird gelöscht.'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Abbrechen'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: Text('Löschen',
-                style: TextStyle(color: theme.colorScheme.error)),
-          ),
-        ],
-      ),
+    final ok = await confirm(
+      context,
+      title: 'Event löschen?',
+      message: 'Dieses Event wird gelöscht.',
+      action: 'Löschen',
+      destructive: true,
     );
-
-    if (ok != true) return;
+    if (!ok) return;
 
     await ref
         .read(eventRepositoryProvider)
         .markEventAsDeleted(widget.event!.id);
 
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-      content: const Text('Event gelöscht'),
-      backgroundColor: theme.colorScheme.primary,
-    ));
+    showSnack(context, 'Event gelöscht', type: SnackType.success);
     Navigator.pop(context);
   }
 }
