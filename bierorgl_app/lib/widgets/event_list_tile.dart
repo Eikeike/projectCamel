@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:project_camel/core/formatters.dart';
 import 'package:project_camel/models/event.dart';
 import 'package:project_camel/theme/success_colors.dart';
 
@@ -89,12 +90,9 @@ class EventListTile extends StatelessWidget {
 
     if (from == null && to == null) return "No date";
 
-    String fmt(DateTime d) =>
-        "${d.day.toString().padLeft(2, '0')}.${d.month.toString().padLeft(2, '0')}.${d.year}";
-
-    if (from != null && to != null) return "${fmt(from)} - ${fmt(to)}";
-    if (from != null) return "From ${fmt(from)}";
-    return "Until ${fmt(to!)}";
+    if (from != null && to != null) return "${formatDate(from)} - ${formatDate(to)}";
+    if (from != null) return "From ${formatDate(from)}";
+    return "Until ${formatDate(to!)}";
   }
 }
 

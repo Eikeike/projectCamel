@@ -2,8 +2,8 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:intl/intl.dart';
 import 'package:project_camel/auth/auth_providers.dart';
+import 'package:project_camel/core/formatters.dart';
 import 'package:project_camel/providers.dart';
 import 'package:project_camel/widgets/feedback.dart';
 import 'package:uuid/uuid.dart';
@@ -98,7 +98,7 @@ class _SessionScreenState extends ConsumerState<SessionScreen> {
       _nameController.text = s.name ?? '';
     } else {
       _nameController.text =
-          "Trichterung vom ${DateFormat('dd.MM.yyyy HH:mm').format(DateTime.now())}";
+          "Trichterung vom ${formatDateTime(DateTime.now())}";
     }
 
     // 2. Location
@@ -432,7 +432,7 @@ class _SessionScreenState extends ConsumerState<SessionScreen> {
     final List<Map<String, String>> stats = [
       {
         'label': 'GESAMTZEIT',
-        'value': '${(_effectiveDurationMS / 1000).toStringAsFixed(2)}s',
+        'value': formatSeconds(_effectiveDurationMS),
         'sub': 'Dauer der Session'
       },
       {

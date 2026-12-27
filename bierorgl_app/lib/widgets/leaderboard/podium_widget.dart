@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../core/formatters.dart';
 import '../../models/session.dart';
 import 'leaderboard_formatters.dart';
 
@@ -256,7 +257,7 @@ class PodiumSession extends StatelessWidget {
     return PodiumWidget<Session>(
       entries: entries,
       getTitle: (s) => s.userDisplayName ?? 'Unbekannt',
-      getValueText: (s) => LeaderboardFormatter.formatDurationMS(s.durationMS),
+      getValueText: (s) => formatSeconds(s.durationMS),
       getSubtitle: (s) => LeaderboardFormatter.formatRunsSubtitle(s),
       getInitial: (s) {
         final name = s.userDisplayName ?? 'Unbekannt';

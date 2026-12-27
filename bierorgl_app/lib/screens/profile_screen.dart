@@ -3,6 +3,7 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:flutter_map_marker_cluster/flutter_map_marker_cluster.dart'; // NEU
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:project_camel/core/formatters.dart';
 import 'package:project_camel/models/session.dart';
 import 'package:project_camel/models/event.dart';
 import 'package:project_camel/models/user.dart';
@@ -69,7 +70,7 @@ final _profileStatsProvider = Provider.autoDispose
 
   String fastestTime = "0.00s";
   if (filteredSessions.isNotEmpty && minMS > 0) {
-    fastestTime = "${(minMS / 1000).toStringAsFixed(2)} s";
+    fastestTime = formatSeconds(minMS);
   }
 
   String avgText = "N/A";
@@ -94,8 +95,7 @@ final _profileStatsProvider = Provider.autoDispose
       for (var s in filteredSessions) {
         totalMS += s.durationMS;
       }
-      avgText =
-          "${(totalMS / filteredSessions.length / 1000).toStringAsFixed(2)} s";
+      avgText = formatSeconds(totalMS / filteredSessions.length);
       avgLabel = "Ø Zeit";
     }
   }
@@ -761,7 +761,7 @@ class _MostEventCard extends ConsumerWidget {
                                   style: theme.textTheme.titleMedium,
                                 ),
                                 Text(
-                                  'Gesamt: ${mostEvent!.totalVolumeL.toStringAsFixed(1)}L',
+                                  'Gesamt: ${formatLiters(mostEvent!.totalVolumeML, decimals: 1)}',
                                   style: theme.textTheme.bodyMedium?.copyWith(
                                     color: theme.colorScheme.onSurfaceVariant,
                                   ),

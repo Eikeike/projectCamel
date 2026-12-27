@@ -97,8 +97,6 @@ class EventStats {
     required this.totalVolumeML,
   });
 
-  double get totalVolumeL => totalVolumeML / 1000.0;
-
   factory EventStats.fromRow(Map<String, dynamic> row) {
     return EventStats(
       eventId: row['eventID'] as String,

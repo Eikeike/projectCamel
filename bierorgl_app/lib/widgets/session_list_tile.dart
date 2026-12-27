@@ -1,6 +1,7 @@
 // lib/widgets/session_list_tile.dart
 
 import 'package:flutter/material.dart';
+import 'package:project_camel/core/formatters.dart';
 import 'package:project_camel/models/session.dart';
 
 enum SessionTileInfo {
@@ -46,17 +47,11 @@ class SessionListTile extends StatelessWidget {
 
     final title = session.displayName;
 
-    final startedAtLocal = session.startedAt.toLocal();
-    final dateLabel = '${startedAtLocal.day.toString().padLeft(2, '0')}.'
-        '${startedAtLocal.month.toString().padLeft(2, '0')} '
-        '${startedAtLocal.hour.toString().padLeft(2, '0')}:'
-        '${startedAtLocal.minute.toString().padLeft(2, '0')}';
-
-    final volumeLabel = '${session.volumeLiters.toStringAsFixed(2)} L';
+    final dateLabel = formatShortDateTime(session.startedAt);
+    final volumeLabel = formatLiters(session.volumeML);
     final eventLabel = session.eventName ?? 'Privat';
 
-    final durationLabel =
-        '${(session.duration.inMilliseconds / 1000).toStringAsFixed(2)} s';
+    final durationLabel = formatSeconds(session.durationMS);
 
     final List<String> subtitleParts = [];
 

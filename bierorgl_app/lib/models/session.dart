@@ -45,7 +45,6 @@ class Session {
   });
 
   double get volumeLiters => volumeML / 1000.0;
-  Duration get duration => Duration(milliseconds: durationMS);
 
   String get displayName => name?.isNotEmpty == true
       ? name!

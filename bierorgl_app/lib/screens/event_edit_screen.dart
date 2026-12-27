@@ -2,8 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:uuid/uuid.dart';
-import 'package:intl/intl.dart';
 import 'package:project_camel/auth/auth_providers.dart';
+import 'package:project_camel/core/formatters.dart';
 import 'package:project_camel/models/event.dart';
 import 'package:project_camel/providers.dart';
 import 'package:project_camel/screens/new_session_screen.dart';
@@ -28,8 +28,6 @@ class _EventEditScreenState extends ConsumerState<EventEditScreen> {
 
   LatLng? _selectedLocation;
 
-  final _dateFmt = DateFormat('dd.MM.yyyy');
-
   late bool _isEditing;
 
   @override
@@ -45,12 +43,8 @@ class _EventEditScreenState extends ConsumerState<EventEditScreen> {
     _nameController = TextEditingController(text: e?.name ?? '');
     _descController = TextEditingController(text: e?.description ?? '');
 
-    // FIX 1: .toLocal() hinzufügen für korrekte Anzeige
-    _dateFromController = TextEditingController(
-        text:
-            e?.dateFrom != null ? _dateFmt.format(e!.dateFrom!.toLocal()) : '');
-    _dateToController = TextEditingController(
-        text: e?.dateTo != null ? _dateFmt.format(e!.dateTo!.toLocal()) : '');
+    _dateFromController = TextEditingController(text: _dateText(e?.dateFrom));
+    _dateToController = TextEditingController(text: _dateText(e?.dateTo));
 
     if (e?.latitude != null && e?.longitude != null) {
       _selectedLocation = LatLng(e!.latitude!, e.longitude!);
@@ -68,11 +62,14 @@ class _EventEditScreenState extends ConsumerState<EventEditScreen> {
     super.dispose();
   }
 
+  static String _dateText(DateTime? date) =>
+      date == null ? '' : formatDate(date);
+
   Future<void> _selectDate(TextEditingController controller) async {
     DateTime initial = DateTime.now();
     try {
       if (controller.text.isNotEmpty) {
-        initial = _dateFmt.parse(controller.text);
+        initial = dateFormat.parse(controller.text);
       }
     } catch (_) {}
 
@@ -84,7 +81,7 @@ class _EventEditScreenState extends ConsumerState<EventEditScreen> {
     );
 
     if (picked != null) {
-      controller.text = _dateFmt.format(picked);
+      controller.text = dateFormat.format(picked);
     }
   }
 
@@ -103,11 +100,8 @@ class _EventEditScreenState extends ConsumerState<EventEditScreen> {
       _nameController.text = e.name;
       _descController.text = e.description ?? '';
 
-      // FIX 2: Auch hier .toLocal() beim Abbrechen
-      _dateFromController.text =
-          e.dateFrom != null ? _dateFmt.format(e.dateFrom!.toLocal()) : '';
-      _dateToController.text =
-          e.dateTo != null ? _dateFmt.format(e.dateTo!.toLocal()) : '';
+      _dateFromController.text = _dateText(e.dateFrom);
+      _dateToController.text = _dateText(e.dateTo);
 
       if (e.latitude != null && e.longitude != null) {
         _selectedLocation = LatLng(e.latitude!, e.longitude!);
@@ -124,7 +118,7 @@ class _EventEditScreenState extends ConsumerState<EventEditScreen> {
     if (text.isEmpty) return null;
     try {
       // Parse String zu lokalem Datum (00:00 Uhr)
-      final localDate = _dateFmt.parse(text);
+      final localDate = dateFormat.parse(text);
 
       // Erstelle UTC Datum um 12:00 Uhr mittags
       // Dies verhindert Datumsverschiebung durch Zeitzonen

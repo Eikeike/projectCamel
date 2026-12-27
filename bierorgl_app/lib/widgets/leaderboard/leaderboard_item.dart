@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../core/formatters.dart';
 import '../../models/session.dart';
 import 'leaderboard_formatters.dart';
 
@@ -106,7 +107,7 @@ class LeaderboardItemSession extends StatelessWidget {
       onTap: onTap,
       getTitle: (s) => s.userDisplayName ?? 'Unbekannt',
       getSubtitle: (s) => LeaderboardFormatter.formatRunsSubtitle(s),
-      getTrailing: (s) => LeaderboardFormatter.formatDurationMS(s.durationMS),
+      getTrailing: (s) => formatSeconds(s.durationMS),
       getInitial: (s) {
         final name = s.userDisplayName ?? 'Unbekannt';
         return name.isNotEmpty ? name[0].toUpperCase() : '?';
