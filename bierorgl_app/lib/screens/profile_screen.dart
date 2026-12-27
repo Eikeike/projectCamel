@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:project_camel/core/constants.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:flutter_map_marker_cluster/flutter_map_marker_cluster.dart'; // NEU
@@ -11,6 +10,7 @@ import 'package:project_camel/models/volume_filter.dart';
 import 'package:project_camel/providers.dart';
 import 'package:project_camel/screens/event_edit_screen.dart';
 // import 'package:project_camel/screens/new_session_screen.dart';
+import 'package:project_camel/widgets/map_layers.dart';
 import 'package:project_camel/widgets/pie_chart.dart';
 import 'package:project_camel/widgets/session_list.dart';
 import '../auth/auth_providers.dart';
@@ -268,7 +268,6 @@ class _LocationsCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final isDarkMode = theme.brightness == Brightness.dark;
 
     // 1. Prepare data
     final validPoints = sessions
@@ -295,10 +294,6 @@ class _LocationsCard extends StatelessWidget {
         ),
       );
     }).toList();
-
-    // --- ÄNDERUNG: Wähle die URL basierend auf dem Theme ---
-    // CartoDB Positron (Hell) vs. CartoDB Dark Matter (Dunkel)
-    final mapUrl = AppConstants.mapTileUrl(dark: isDarkMode);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -346,13 +341,7 @@ class _LocationsCard extends StatelessWidget {
                 ),
               ),
               children: [
-                // --- ÄNDERUNG: Einfachere TileLayer Struktur ---
-                TileLayer(
-                  urlTemplate: mapUrl,
-                  userAgentPackageName: 'com.tim.bierorgl',
-                  // WICHTIG für CartoDB:
-                  subdomains: const ['a', 'b', 'c', 'd'],
-                ),
+                const MapTiles(),
 
                 // Clustering
                 MarkerClusterLayerWidget(
@@ -387,20 +376,7 @@ class _LocationsCard extends StatelessWidget {
                   ),
                 ),
 
-                // --- ÄNDERUNG: Korrekte Attribution für CartoDB ---
-                RichAttributionWidget(
-                  animationConfig: const ScaleRAWA(),
-                  attributions: [
-                    TextSourceAttribution(
-                      'OpenStreetMap contributors',
-                      onTap: () {}, // Hier ggf. Link öffnen logic einfügen
-                    ),
-                    TextSourceAttribution(
-                      '© CARTO',
-                      onTap: () {}, // Hier ggf. Link auf carto.com
-                    ),
-                  ],
-                ),
+                const MapAttribution(),
               ],
             ),
           ),

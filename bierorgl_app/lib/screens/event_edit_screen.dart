@@ -1,15 +1,13 @@
 import 'package:flutter/material.dart';
-import 'package:project_camel/core/constants.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:uuid/uuid.dart';
-import 'package:geolocator/geolocator.dart';
 import 'package:intl/intl.dart';
 import 'package:project_camel/auth/auth_providers.dart';
 import 'package:project_camel/models/event.dart';
 import 'package:project_camel/providers.dart';
 import 'package:project_camel/screens/new_session_screen.dart';
+import 'package:project_camel/widgets/location_picker.dart';
 import 'package:project_camel/widgets/session_list.dart';
 
 class EventEditScreen extends ConsumerStatefulWidget {
@@ -26,9 +24,7 @@ class _EventEditScreenState extends ConsumerState<EventEditScreen> {
   late TextEditingController _dateFromController;
   late TextEditingController _dateToController;
 
-  final MapController _mapController = MapController();
   LatLng? _selectedLocation;
-  bool _isLoadingLocation = false;
 
   final _dateFmt = DateFormat('dd.MM.yyyy');
 
@@ -39,12 +35,6 @@ class _EventEditScreenState extends ConsumerState<EventEditScreen> {
     super.initState();
     _isEditing = widget.event == null;
     _resetFieldsFromEvent();
-
-    // New event: preselect the current location, like a new run does (#42).
-    if (widget.event == null) {
-      WidgetsBinding.instance
-          .addPostFrameCallback((_) => _getCurrentLocation());
-    }
   }
 
   void _resetFieldsFromEvent() {
@@ -96,44 +86,6 @@ class _EventEditScreenState extends ConsumerState<EventEditScreen> {
     }
   }
 
-  Future<void> _getCurrentLocation() async {
-    setState(() => _isLoadingLocation = true);
-    try {
-      bool serviceEnabled = await Geolocator.isLocationServiceEnabled();
-      if (!serviceEnabled) {
-        if (mounted) setState(() => _isLoadingLocation = false);
-        return;
-      }
-
-      LocationPermission permission = await Geolocator.checkPermission();
-      if (permission == LocationPermission.denied) {
-        permission = await Geolocator.requestPermission();
-        if (permission == LocationPermission.denied) {
-          if (mounted) setState(() => _isLoadingLocation = false);
-          return;
-        }
-      }
-      if (permission == LocationPermission.deniedForever) {
-        if (mounted) setState(() => _isLoadingLocation = false);
-        return;
-      }
-
-      final position = await Geolocator.getCurrentPosition();
-
-      if (mounted) {
-        setState(() {
-          _selectedLocation = LatLng(position.latitude, position.longitude);
-          _isLoadingLocation = false;
-        });
-
-        _mapController.move(_selectedLocation!, 15.0);
-      }
-    } catch (e) {
-      debugPrint('Location error: $e');
-      if (mounted) setState(() => _isLoadingLocation = false);
-    }
-  }
-
   void _enterEditMode() {
     setState(() => _isEditing = true);
   }
@@ -157,11 +109,6 @@ class _EventEditScreenState extends ConsumerState<EventEditScreen> {
 
       if (e.latitude != null && e.longitude != null) {
         _selectedLocation = LatLng(e.latitude!, e.longitude!);
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (_selectedLocation != null) {
-            _mapController.move(_selectedLocation!, 15);
-          }
-        });
       } else {
         _selectedLocation = null;
       }
@@ -342,16 +289,15 @@ class _EventEditScreenState extends ConsumerState<EventEditScreen> {
                       style: theme.textTheme.titleMedium
                           ?.copyWith(fontWeight: FontWeight.bold)),
                   const SizedBox(height: 8),
-                  _buildLocationMap(theme),
-                  if (_selectedLocation != null)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 8.0),
-                      child: Text(
-                        '${_selectedLocation!.latitude.toStringAsFixed(6)}, ${_selectedLocation!.longitude.toStringAsFixed(6)}',
-                        style: theme.textTheme.bodySmall
-                            ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
-                      ),
-                    ),
+                  LocationPicker(
+                    location: _selectedLocation,
+                    isEditing: _isEditing,
+                    // Like a new run does (#42).
+                    locateOnStart: widget.event == null,
+                    height: 300,
+                    onChanged: (point) =>
+                        setState(() => _selectedLocation = point),
+                  ),
                   const SizedBox(height: 24),
                   if (_isEditing) ...[
                     SizedBox(
@@ -390,125 +336,6 @@ class _EventEditScreenState extends ConsumerState<EventEditScreen> {
             ),
         ],
       ),
-    );
-  }
-
-  Widget _buildLocationMap(ThemeData theme) {
-    final center = _selectedLocation ?? const LatLng(51.1657, 10.4515);
-    final isDarkMode = theme.brightness == Brightness.dark;
-
-    final mapUrl = AppConstants.mapTileUrl(dark: isDarkMode);
-
-    return Column(
-      children: [
-        Stack(
-          children: [
-            ClipRRect(
-              borderRadius: BorderRadius.circular(12),
-              child: SizedBox(
-                height: 300,
-                child: FlutterMap(
-                  mapController: _mapController,
-                  options: MapOptions(
-                    initialCenter: center,
-                    initialZoom: _selectedLocation != null ? 15.0 : 5.0,
-                    interactionOptions: InteractionOptions(
-                      flags: _isEditing
-                          ? (InteractiveFlag.all & ~InteractiveFlag.rotate)
-                          : InteractiveFlag.none,
-                    ),
-                    onTap: _isEditing
-                        ? (tapPos, point) {
-                            setState(() {
-                              _selectedLocation = point;
-                            });
-                          }
-                        : null,
-                  ),
-                  children: [
-                    TileLayer(
-                      urlTemplate: mapUrl,
-                      userAgentPackageName: 'com.tim.bierorgl',
-                      subdomains: const ['a', 'b', 'c', 'd'],
-                    ),
-                    MarkerLayer(
-                      markers: [
-                        if (_selectedLocation != null)
-                          Marker(
-                            point: _selectedLocation!,
-                            width: 40,
-                            height: 40,
-                            child: Icon(
-                              Icons.location_on,
-                              color: theme.colorScheme.primary,
-                              size: 40,
-                            ),
-                          ),
-                      ],
-                    ),
-                    RichAttributionWidget(
-                      attributions: [
-                        TextSourceAttribution('OpenStreetMap contributors',
-                            onTap: () {}),
-                        TextSourceAttribution('© CARTO', onTap: () {}),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            if (_isEditing)
-              Positioned(
-                top: 12,
-                right: 12,
-                child: Container(
-                  decoration: BoxDecoration(
-                      color: theme.colorScheme.surface,
-                      shape: BoxShape.circle,
-                      boxShadow: [
-                        BoxShadow(
-                            color: theme.colorScheme.shadow.withOpacity(0.2),
-                            blurRadius: 6)
-                      ]),
-                  child: IconButton(
-                    onPressed: _isLoadingLocation ? null : _getCurrentLocation,
-                    icon: _isLoadingLocation
-                        ? SizedBox(
-                            width: 20,
-                            height: 20,
-                            child: CircularProgressIndicator(
-                                strokeWidth: 2,
-                                color: theme.colorScheme.primary))
-                        : Icon(Icons.my_location,
-                            color: theme.colorScheme.primary),
-                    tooltip: 'Mein Standort',
-                  ),
-                ),
-              ),
-            if (_isEditing && _selectedLocation == null)
-              Positioned(
-                bottom: 12,
-                left: 0,
-                right: 0,
-                child: Center(
-                  child: Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                    decoration: BoxDecoration(
-                      color: theme.colorScheme.inverseSurface,
-                      borderRadius: BorderRadius.circular(20),
-                    ),
-                    child: Text(
-                      'Tippe auf die Karte, um den Ort zu setzen',
-                      style: theme.textTheme.bodySmall?.copyWith(
-                          color: theme.colorScheme.onInverseSurface),
-                    ),
-                  ),
-                ),
-              ),
-          ],
-        ),
-      ],
     );
   }
 
