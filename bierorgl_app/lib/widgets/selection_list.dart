@@ -125,7 +125,7 @@ class _SelectionField<T> extends StatelessWidget {
         enabled: isEditing,
       ),
       child: isEditing
-          ? _dropdown(selected)
+          ? _dropdown(context, selected)
           : Text(
               selected != null
                   ? textOf(selected)
@@ -139,9 +139,11 @@ class _SelectionField<T> extends StatelessWidget {
     );
   }
 
-  Widget _dropdown(T? selected) {
+  Widget _dropdown(BuildContext context, T? selected) {
     if (items.isEmpty && action == null) {
-      return Text(emptyText, style: const TextStyle(color: Colors.grey));
+      return Text(emptyText,
+          style:
+              TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant));
     }
     return DropdownButtonHideUnderline(
       child: DropdownButton<String>(

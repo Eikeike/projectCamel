@@ -124,7 +124,9 @@ class _PieChart2State extends ConsumerState<PieChartSample2> {
 
     return List.generate(4, (i) {
       final isTouched = i == touchedIndex;
-      final fontSize = isTouched ? 25.0 : 16.0;
+      final textTheme = Theme.of(context).textTheme;
+      final titleStyle =
+          isTouched ? textTheme.headlineSmall : textTheme.titleMedium;
       final radius = isTouched ? 60.0 : 50.0;
 
       final item = data[i];
@@ -146,8 +148,7 @@ class _PieChart2State extends ConsumerState<PieChartSample2> {
         value: val,
         title: title, // Jetzt steht hier z.B. "40%"
         radius: radius,
-        titleStyle: TextStyle(
-          fontSize: fontSize,
+        titleStyle: titleStyle?.copyWith(
           fontWeight: FontWeight.bold,
           color: Theme.of(context).colorScheme.onSurface,
         ),

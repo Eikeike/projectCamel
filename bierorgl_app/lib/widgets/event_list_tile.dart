@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:project_camel/models/event.dart';
+import 'package:project_camel/theme/success_colors.dart';
 
 class EventListTile extends StatelessWidget {
   final Event event;
@@ -109,7 +110,9 @@ class _ActiveIndicator extends StatelessWidget {
       height: 14,
       decoration: BoxDecoration(
         shape: BoxShape.circle,
-        color: isActive ? Colors.green : Colors.grey,
+        color: isActive
+            ? SuccessColors.of(context).success
+            : Theme.of(context).colorScheme.outline,
       ),
     );
   }

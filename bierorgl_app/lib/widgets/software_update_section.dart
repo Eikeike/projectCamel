@@ -3,6 +3,7 @@ import 'package:flutter_blue_plus/flutter_blue_plus.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../services/trichter_firmware_update.dart';
 import '../services/trichter_connection_service.dart';
+import '../theme/success_colors.dart';
 
 class FirmwareUpdateSection extends ConsumerStatefulWidget {
   const FirmwareUpdateSection({
@@ -95,9 +96,11 @@ class _FirmwareUpdateSectionState extends ConsumerState<FirmwareUpdateSection> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           const SizedBox(height: 32),
-          const Text(
+          Text(
             'Firmware',
-            style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+            style: Theme.of(context).textTheme
+                .titleMedium
+                ?.copyWith(fontWeight: FontWeight.bold),
           ),
           const SizedBox(height: 16),
           Container(
@@ -162,12 +165,15 @@ class _FirmwareUpdateSectionState extends ConsumerState<FirmwareUpdateSection> {
                                 children: [
                                   Text(
                                     'Update fehlgeschlagen',
-                                    style: TextStyle(
-                                      color:
-                                          Theme.of(context).colorScheme.error,
-                                      fontWeight: FontWeight.bold,
-                                      fontSize: 16,
-                                    ),
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .titleMedium
+                                        ?.copyWith(
+                                          color: Theme.of(context)
+                                              .colorScheme
+                                              .error,
+                                          fontWeight: FontWeight.bold,
+                                        ),
                                   ),
                                   const SizedBox(height: 8),
                                   Text(
@@ -183,13 +189,15 @@ class _FirmwareUpdateSectionState extends ConsumerState<FirmwareUpdateSection> {
                                     const SizedBox(height: 8),
                                     Text(
                                       'Status: ${firmwareState.updateStatus}',
-                                      style: TextStyle(
-                                        color: Theme.of(context)
-                                            .colorScheme
-                                            .onSurfaceVariant,
-                                        fontSize: 12,
-                                        fontStyle: FontStyle.italic,
-                                      ),
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .bodySmall
+                                          ?.copyWith(
+                                            color: Theme.of(context)
+                                                .colorScheme
+                                                .onSurfaceVariant,
+                                            fontStyle: FontStyle.italic,
+                                          ),
                                     ),
                                   ],
                                 ],
@@ -242,13 +250,13 @@ class _FirmwareUpdateSectionState extends ConsumerState<FirmwareUpdateSection> {
 
                 // 4. Success State - NEW DESIGN
                 if (firmwareState.isSuccess)
-                  const ListTile(
+                  ListTile(
                     leading: Icon(
                       Icons.check_circle,
-                      color: Colors.green,
+                      color: SuccessColors.of(context).success,
                     ),
-                    title: Text('Firmware-Update erfolgreich'),
-                    subtitle: Text(
+                    title: const Text('Firmware-Update erfolgreich'),
+                    subtitle: const Text(
                       'Verbinde dich erneut und leg direkt los!',
                     ),
                   ),
@@ -272,12 +280,14 @@ class _FirmwareUpdateSectionState extends ConsumerState<FirmwareUpdateSection> {
                             padding: const EdgeInsets.only(top: 4),
                             child: Text(
                               '${(firmwareState.updateProgress! * 100).toStringAsFixed(1)}%',
-                              style: TextStyle(
-                                fontSize: 12,
-                                color: Theme.of(context)
-                                    .colorScheme
-                                    .onSurfaceVariant,
-                              ),
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .bodySmall
+                                  ?.copyWith(
+                                    color: Theme.of(context)
+                                        .colorScheme
+                                        .onSurfaceVariant,
+                                  ),
                             ),
                           ),
                         // Add cancel button during update
@@ -349,9 +359,10 @@ class _FirmwareUpdateSectionState extends ConsumerState<FirmwareUpdateSection> {
                       ),
                     )
                   else
-                    const ListTile(
-                      leading: Icon(Icons.check_circle, color: Colors.green),
-                      title: Text('Auf dem neuesten Stand'),
+                    ListTile(
+                      leading: Icon(Icons.check_circle,
+                          color: SuccessColors.of(context).success),
+                      title: const Text('Auf dem neuesten Stand'),
                     ),
                 ],
               ],

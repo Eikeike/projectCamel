@@ -106,6 +106,8 @@ class _SessionGraphScreenState extends State<SessionGraphScreen> {
   @override
   Widget build(BuildContext context) {
     double xInterval = (maxTime / 5).clamp(0.1, 5.0);
+    final scheme = Theme.of(context).colorScheme;
+    final textTheme = Theme.of(context).textTheme;
 
     return Center(
       child: Material(
@@ -115,17 +117,19 @@ class _SessionGraphScreenState extends State<SessionGraphScreen> {
           height: 450,
           padding: const EdgeInsets.fromLTRB(10, 25, 20, 15),
           decoration: BoxDecoration(
-            color: const Color(0xFF1C1C1E),
+            color: scheme.surfaceContainerHigh,
             borderRadius: BorderRadius.circular(20),
-            boxShadow: [BoxShadow(color: Colors.black54, blurRadius: 15)],
+            boxShadow: [BoxShadow(
+                  color: scheme.shadow.withOpacity(0.54), blurRadius: 15)],
           ),
           child: isLoading
-              ? const Center(child: CircularProgressIndicator(color: Colors.orange))
+              ? Center(child: CircularProgressIndicator(color: scheme.primary))
               : Column(
             children: [
               Text(
                 "Analyse: ${totalVolume.toStringAsFixed(2)} L | ${maxTime.toStringAsFixed(1)} s",
-                style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold),
+                style: textTheme.titleMedium?.copyWith(
+                    color: scheme.onSurface, fontWeight: FontWeight.bold),
               ),
               const SizedBox(height: 25),
               Expanded(
@@ -140,21 +144,24 @@ class _SessionGraphScreenState extends State<SessionGraphScreen> {
                           showTitles: true,
                           interval: xInterval,
                           getTitlesWidget: (v, _) => Text("${v.toStringAsFixed(1)}s",
-                              style: const TextStyle(color: Colors.white54, fontSize: 9)),
+                              style: textTheme.labelSmall
+                                  ?.copyWith(color: scheme.onSurfaceVariant)),
                         ),
                       ),
                       leftTitles: AxisTitles(
                         sideTitles: SideTitles(
                           showTitles: true, reservedSize: 35,
                           getTitlesWidget: (v, _) => Text(v.toStringAsFixed(1),
-                              style: const TextStyle(color: Colors.orange, fontSize: 10)),
+                              style: textTheme.labelSmall
+                                  ?.copyWith(color: scheme.primary)),
                         ),
                       ),
                       rightTitles: AxisTitles(
                         sideTitles: SideTitles(
                           showTitles: true, reservedSize: 35,
                           getTitlesWidget: (v, _) => Text(v.toStringAsFixed(2),
-                              style: const TextStyle(color: Colors.blue, fontSize: 10)),
+                              style: textTheme.labelSmall
+                                  ?.copyWith(color: scheme.tertiary)),
                         ),
                       ),
                       topTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
@@ -164,14 +171,14 @@ class _SessionGraphScreenState extends State<SessionGraphScreen> {
                         spots: flowData,
                         isCurved: true,
                         curveSmoothness: 0.3, // Macht die Kurve noch flüssiger
-                        color: Colors.orange,
+                        color: scheme.primary,
                         barWidth: 3,
                         dotData: const FlDotData(show: false),
-                        belowBarData: BarAreaData(show: true, color: Colors.orange.withOpacity(0.1)),
+                        belowBarData: BarAreaData(show: true, color: scheme.primary.withOpacity(0.1)),
                       ),
                       LineChartBarData(
                         spots: volumeData,
-                        color: Colors.blue.withOpacity(0.5),
+                        color: scheme.tertiary.withOpacity(0.5),
                         barWidth: 3,
                         dotData: const FlDotData(show: false),
                       ),
@@ -189,12 +196,13 @@ class _SessionGraphScreenState extends State<SessionGraphScreen> {
   }
 
   Widget _buildLegend() {
+    final scheme = Theme.of(context).colorScheme;
     return Row(
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
-        _indicator(Colors.orange, "Trinkgeschwindigkeit [L/s]"),
+        _indicator(scheme.primary, "Trinkgeschwindigkeit [L/s]"),
         const SizedBox(width: 20),
-        _indicator(Colors.blue, "Volumen [L]"),
+        _indicator(scheme.tertiary, "Volumen [L]"),
       ],
     );
   }
@@ -202,6 +210,7 @@ class _SessionGraphScreenState extends State<SessionGraphScreen> {
   Widget _indicator(Color c, String t) => Row(children: [
     Container(width: 8, height: 8, decoration: BoxDecoration(color: c, shape: BoxShape.circle)),
     const SizedBox(width: 6),
-    Text(t, style: const TextStyle(color: Colors.white70, fontSize: 11)),
+    Text(t, style: Theme.of(context).textTheme.labelSmall?.copyWith(
+            color: Theme.of(context).colorScheme.onSurfaceVariant)),
   ]);
 }

@@ -222,11 +222,15 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          const Icon(Icons.person_off_outlined, size: 80, color: Colors.grey),
+          Icon(Icons.person_off_outlined,
+              size: 80, color: Theme.of(context).colorScheme.onSurfaceVariant),
           const SizedBox(height: 16),
-          const Text(
+          Text(
             'Kein Profil ausgewählt',
-            style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+            style: Theme.of(context)
+                .textTheme
+                .titleLarge
+                ?.copyWith(fontWeight: FontWeight.bold),
           ),
           const SizedBox(height: 8),
           const Text('Wähle einen User beim Trichtern aus.'),
@@ -235,8 +239,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
             onPressed: () => setState(() {}),
             style: ElevatedButton.styleFrom(
                 backgroundColor: Theme.of(context).colorScheme.primary),
-            child: const Text('Erneut versuchen',
-                style: TextStyle(color: Colors.white)),
+            child: Text('Erneut versuchen',
+                style:
+                    TextStyle(color: Theme.of(context).colorScheme.onPrimary)),
           ),
         ],
       ),
@@ -303,19 +308,15 @@ class _LocationsCard extends StatelessWidget {
                   const SizedBox(width: 8),
                   Text(
                     'Trichter-Orte',
-                    style: TextStyle(
-                      fontSize: theme.textTheme.titleMedium?.fontSize,
-                      fontWeight: FontWeight.bold,
-                    ),
+                    style: theme.textTheme.titleMedium
+                        ?.copyWith(fontWeight: FontWeight.bold),
                   ),
                 ],
               ),
               Text(
                 '${validPoints.length} Orte',
-                style: TextStyle(
-                  color: theme.colorScheme.onSurfaceVariant,
-                  fontSize: 12,
-                ),
+                style: theme.textTheme.bodySmall
+                    ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
               ),
             ],
           ),
@@ -361,7 +362,8 @@ class _LocationsCard extends StatelessWidget {
                             shape: BoxShape.circle,
                             boxShadow: [
                               BoxShadow(
-                                  color: Colors.black.withOpacity(0.2),
+                                  color: theme.colorScheme.shadow
+                                      .withOpacity(0.2),
                                   blurRadius: 6,
                                   offset: const Offset(0, 3))
                             ]),
@@ -438,14 +440,17 @@ class _UserInfoHeader extends StatelessWidget {
         const SizedBox(height: 16),
         Text(
           name,
-          style: const TextStyle(fontSize: 28, fontWeight: FontWeight.bold),
+          style: Theme.of(context)
+              .textTheme
+              .headlineMedium
+              ?.copyWith(fontWeight: FontWeight.bold),
         ),
         Text(
           '@$username',
-          style: TextStyle(
-            fontSize: 16,
-            color: Theme.of(context).colorScheme.onSurface,
-          ),
+          style: Theme.of(context)
+              .textTheme
+              .bodyLarge
+              ?.copyWith(color: Theme.of(context).colorScheme.onSurface),
         ),
       ],
     );
@@ -476,8 +481,7 @@ class _UserAvatar extends StatelessWidget {
       alignment: Alignment.center,
       child: Text(
         initial.toUpperCase(),
-        style: TextStyle(
-          fontSize: 48,
+        style: theme.textTheme.displayMedium?.copyWith(
           fontWeight: FontWeight.bold,
           color: theme.colorScheme.onPrimaryContainer,
         ),
@@ -504,10 +508,10 @@ class _FilterSection extends StatelessWidget {
               const SizedBox(width: 8),
               Text(
                 'Filter nach Volumen',
-                style: TextStyle(
-                  fontSize: Theme.of(context).textTheme.titleMedium?.fontSize,
-                  color: Theme.of(context).colorScheme.onSurface,
-                ),
+                style: Theme.of(context)
+                    .textTheme
+                    .titleMedium
+                    ?.copyWith(color: Theme.of(context).colorScheme.onSurface),
               ),
             ],
           ),
@@ -556,8 +560,7 @@ class _VolumeChip extends ConsumerWidget {
           child: Text(
             text,
             textAlign: TextAlign.center,
-            style: TextStyle(
-              fontSize: 14,
+            style: theme.textTheme.labelLarge?.copyWith(
               fontWeight: FontWeight.w600,
               color: isSelected ? colorScheme.onPrimary : colorScheme.onSurface,
             ),
@@ -672,16 +675,14 @@ class _StatCard extends StatelessWidget {
               children: [
                 Text(
                   value,
-                  style: TextStyle(
-                    fontSize: theme.textTheme.titleMedium?.fontSize,
+                  style: theme.textTheme.titleMedium?.copyWith(
                     fontWeight: FontWeight.bold,
                     color: theme.colorScheme.onSurface,
                   ),
                 ),
                 Text(
                   label,
-                  style: TextStyle(
-                    fontSize: theme.textTheme.bodySmall?.fontSize,
+                  style: theme.textTheme.bodySmall?.copyWith(
                     color: theme.colorScheme.onSurface,
                   ),
                 ),
@@ -712,10 +713,10 @@ class _PieChartSection extends StatelessWidget {
         children: [
           Text(
             'Volumenverteilung',
-            style: TextStyle(
-              fontSize: Theme.of(context).textTheme.titleMedium?.fontSize,
-              fontWeight: FontWeight.bold,
-            ),
+            style: Theme.of(context)
+                .textTheme
+                .titleMedium
+                ?.copyWith(fontWeight: FontWeight.bold),
           ),
           SizedBox(
             height: 220,
@@ -750,9 +751,10 @@ class _MostEventCard extends ConsumerWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(
+          Text(
             'Meistgetrichtert',
-            style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+            style: theme.textTheme.titleMedium
+                ?.copyWith(fontWeight: FontWeight.bold),
           ),
           const SizedBox(height: 16),
           if (mostEvent == null)
@@ -800,15 +802,11 @@ class _MostEventCard extends ConsumerWidget {
                               children: [
                                 Text(
                                   event.name,
-                                  style: const TextStyle(
-                                    fontSize: 15,
-                                    fontWeight: FontWeight.w500,
-                                  ),
+                                  style: theme.textTheme.titleMedium,
                                 ),
                                 Text(
                                   'Gesamt: ${mostEvent!.totalVolumeL.toStringAsFixed(1)}L',
-                                  style: TextStyle(
-                                    fontSize: 13,
+                                  style: theme.textTheme.bodyMedium?.copyWith(
                                     color: theme.colorScheme.onSurfaceVariant,
                                   ),
                                 ),
@@ -824,10 +822,9 @@ class _MostEventCard extends ConsumerWidget {
                             ),
                             child: Text(
                               '${mostEvent!.sessionCount}x',
-                              style: TextStyle(
+                              style: theme.textTheme.labelLarge?.copyWith(
                                 color: theme.colorScheme.onPrimary,
                                 fontWeight: FontWeight.bold,
-                                fontSize: 13,
                               ),
                             ),
                           ),
@@ -897,10 +894,10 @@ class _HistorySection extends StatelessWidget {
       width: double.infinity,
       child: Text(
         'Verlauf',
-        style: TextStyle(
-          fontSize: Theme.of(context).textTheme.titleMedium?.fontSize,
-          fontWeight: FontWeight.bold,
-        ),
+        style: Theme.of(context)
+            .textTheme
+            .titleMedium
+            ?.copyWith(fontWeight: FontWeight.bold),
       ),
     );
   }

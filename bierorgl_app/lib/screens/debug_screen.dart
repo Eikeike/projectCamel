@@ -147,11 +147,10 @@ class ColorPairCard extends StatelessWidget {
         ),
         subtitle: Text(
           'Hex: #${bgColor.value.toRadixString(16).toUpperCase().substring(2)}',
-          style: TextStyle(
-            color: textColor.withOpacity(0.8),
-            fontFamily: 'monospace',
-            fontSize: 11,
-          ),
+          style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                color: textColor.withOpacity(0.8),
+                fontFamily: 'monospace',
+              ),
         ),
         trailing: Icon(Icons.check_circle_outline, color: textColor, size: 20),
       ),

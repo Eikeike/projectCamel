@@ -12,6 +12,7 @@ import 'screens/home_screen.dart';
 import 'widgets/environment_badge.dart';
 
 // Core & Theme Imports
+import 'theme/success_colors.dart';
 import 'theme/theme_provider.dart';
 import 'core/environment.dart';
 import 'core/secrets.dart';
@@ -76,6 +77,7 @@ class MyApp extends ConsumerWidget {
         useMaterial3: true,
         // Nutze das handgebaute Schema aus AppColorConstants
         colorScheme: AppColorConstants.legacyScheme,
+        extensions: const [SuccessColors.light],
 
         // WICHTIG: Hintergrund auf das Creme-Weiß setzen (surface im legacyScheme)
         scaffoldBackgroundColor: AppColorConstants.legacyScheme.surface,
@@ -87,11 +89,14 @@ class MyApp extends ConsumerWidget {
               Colors.transparent, // Entfernt den M3 Farbschleier beim Scrollen
           iconTheme:
               IconThemeData(color: AppColorConstants.legacyScheme.primary),
-          titleTextStyle: TextStyle(
-            color: AppColorConstants.legacyScheme.primary,
-            fontSize: 20,
-            fontWeight: FontWeight.bold,
-          ),
+          // The M3 type scale, since ThemeData.textTheme carries no sizes until
+          // it is localized by Theme.of(context).
+          titleTextStyle: Typography.englishLike2021.titleLarge
+              ?.merge(Typography.material2021().black.titleLarge)
+              .copyWith(
+                color: AppColorConstants.legacyScheme.primary,
+                fontWeight: FontWeight.bold,
+              ),
         ),
       );
 
@@ -110,6 +115,7 @@ class MyApp extends ConsumerWidget {
           seedColor: themeState.seedColor,
           brightness: Brightness.light,
         ),
+        extensions: const [SuccessColors.light],
       );
 
       // Dunkles Design (Modern)
@@ -119,6 +125,7 @@ class MyApp extends ConsumerWidget {
           seedColor: themeState.seedColor,
           brightness: Brightness.dark,
         ),
+        extensions: const [SuccessColors.dark],
       );
     }
 

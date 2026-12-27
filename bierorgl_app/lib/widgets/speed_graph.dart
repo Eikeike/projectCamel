@@ -64,8 +64,8 @@ class SessionChart extends StatelessWidget {
         const SizedBox(height: 12),
         LayoutBuilder(
           builder: (context, constraints) {
-            // sideSize etwas verkleinert, um den Graph breiter zu machen
-            const double sideSize = 48.0;
+            // So schmal wie möglich, aber "0.00 L/s" muss in eine Zeile passen
+            const double sideSize = 52.0;
 
             return Padding(
               // Kleineres Padding zum Bildschirmrand
@@ -100,9 +100,8 @@ class SessionChart extends StatelessWidget {
                             axisSide: m.axisSide,
                             space: 4,
                             child: Text('${v.toStringAsFixed(2)} L/s',
-                                style: TextStyle(
+                                style: theme.textTheme.labelSmall?.copyWith(
                                     color: theme.colorScheme.primary,
-                                    fontSize: 10,
                                     fontWeight: FontWeight.bold)),
                           ),
                         ),
@@ -118,9 +117,8 @@ class SessionChart extends StatelessWidget {
                               axisSide: m.axisSide,
                               space: 4,
                               child: Text('${realVol.toStringAsFixed(1)} L',
-                                  style: TextStyle(
+                                  style: theme.textTheme.labelSmall?.copyWith(
                                       color: theme.colorScheme.tertiary,
-                                      fontSize: 10,
                                       fontWeight: FontWeight.bold)),
                             );
                           },
@@ -136,10 +134,9 @@ class SessionChart extends StatelessWidget {
                             axisSide: m.axisSide,
                             space: 8,
                             child: Text('${v.toStringAsFixed(1)}s',
-                                style: TextStyle(
+                                style: theme.textTheme.labelSmall?.copyWith(
                                     color: theme.colorScheme.onSurface
-                                        .withOpacity(0.5),
-                                    fontSize: 10)),
+                                        .withOpacity(0.5))),
                           ),
                         ),
                       ),
@@ -196,9 +193,8 @@ class SessionChart extends StatelessWidget {
             decoration: BoxDecoration(color: c, shape: BoxShape.circle)),
         const SizedBox(width: 8),
         Text(t,
-            style: TextStyle(
+            style: theme.textTheme.labelMedium?.copyWith(
                 color: theme.colorScheme.onSurface,
-                fontSize: 12,
                 fontWeight: FontWeight.bold)),
       ]);
 

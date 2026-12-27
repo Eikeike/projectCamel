@@ -14,6 +14,7 @@ import '../models/debug_measurement.dart';
 import 'debug_measurement_screen.dart';
 import 'new_session_screen.dart';
 import 'settings_screen.dart';
+import '../theme/success_colors.dart';
 import '../widgets/bluetooth_settings_tile.dart';
 
 class TrichternScreen extends ConsumerStatefulWidget {
@@ -149,11 +150,15 @@ class _TrichternScreenState extends ConsumerState<TrichternScreen> {
 
         // 1. Handle Success (using the trigger flag from the service)
         if (next.calibrationSuccessTrigger) {
+          final successColors = SuccessColors.of(context);
           ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('Kalibrierung erfolgreich!'),
-              backgroundColor: Colors.green,
-              duration: Duration(seconds: 2),
+            SnackBar(
+              content: Text(
+                'Kalibrierung erfolgreich!',
+                style: TextStyle(color: successColors.onSuccess),
+              ),
+              backgroundColor: successColors.success,
+              duration: const Duration(seconds: 2),
             ),
           );
         }
@@ -176,11 +181,10 @@ class _TrichternScreenState extends ConsumerState<TrichternScreen> {
                   children: [
                     Text(
                       'Kalibrierung fehlgeschlagen!',
-                      style: TextStyle(
-                        fontWeight: FontWeight.bold,
-                        fontSize: 16,
-                        color: colorScheme.onError, // Ensure high contrast
-                      ),
+                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                            fontWeight: FontWeight.bold,
+                            color: colorScheme.onError, // Ensure high contrast
+                          ),
                     ),
                     const SizedBox(height: 10),
                     Text(
@@ -486,7 +490,8 @@ class _FirmwareStatusRow extends ConsumerWidget {
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
           child: Row(
             children: [
-              const Icon(Icons.check_circle, color: Colors.green),
+              Icon(Icons.check_circle,
+                  color: SuccessColors.of(context).success),
               const SizedBox(width: 10),
               Expanded(
                 child: Column(
@@ -549,16 +554,15 @@ class _HeaderSection extends StatelessWidget {
           Text(
             'BIERORGL',
             textAlign: TextAlign.center,
-            style: TextStyle(
-                fontSize: 32,
-                fontWeight: FontWeight.bold,
-                color: theme.colorScheme.primary),
+            style: theme.textTheme.headlineLarge?.copyWith(
+                fontWeight: FontWeight.bold, color: theme.colorScheme.primary),
           ),
           const SizedBox(height: 8),
           Text(
             'Bereit zum Ballern!',
             textAlign: TextAlign.center,
-            style: TextStyle(fontSize: 16, color: theme.colorScheme.onSurface),
+            style: theme.textTheme.bodyLarge
+                ?.copyWith(color: theme.colorScheme.onSurface),
           ),
         ],
       ),
@@ -639,13 +643,14 @@ class _StatusCircle extends ConsumerWidget {
                   ? "Tippen zum \n Aufwecken"
                   : text,
               textAlign: TextAlign.center,
-              style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
+              style: theme.textTheme.titleLarge
+                  ?.copyWith(fontWeight: FontWeight.bold),
             ),
             if (isTransferringWithProgress)
               Text(
                 "${(progress * 100).toInt()}%",
-                style: TextStyle(
-                    color: color, fontWeight: FontWeight.bold, fontSize: 16),
+                style: theme.textTheme.titleMedium
+                    ?.copyWith(color: color, fontWeight: FontWeight.bold),
               )
           ],
         ),

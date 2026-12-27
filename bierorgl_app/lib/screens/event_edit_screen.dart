@@ -460,7 +460,8 @@ class _EventEditScreenState extends ConsumerState<EventEditScreen> {
                       shape: BoxShape.circle,
                       boxShadow: [
                         BoxShadow(
-                            color: Colors.black.withOpacity(0.2), blurRadius: 6)
+                            color: theme.colorScheme.shadow.withOpacity(0.2),
+                            blurRadius: 6)
                       ]),
                   child: IconButton(
                     onPressed: _isLoadingLocation ? null : _getCurrentLocation,
@@ -487,12 +488,13 @@ class _EventEditScreenState extends ConsumerState<EventEditScreen> {
                     padding:
                         const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                     decoration: BoxDecoration(
-                      color: Colors.black54,
+                      color: theme.colorScheme.inverseSurface,
                       borderRadius: BorderRadius.circular(20),
                     ),
-                    child: const Text(
+                    child: Text(
                       'Tippe auf die Karte, um den Ort zu setzen',
-                      style: TextStyle(color: Colors.white, fontSize: 12),
+                      style: theme.textTheme.bodySmall?.copyWith(
+                          color: theme.colorScheme.onInverseSurface),
                     ),
                   ),
                 ),
@@ -515,10 +517,10 @@ class _EventEditScreenState extends ConsumerState<EventEditScreen> {
           width: double.infinity,
           child: Text(
             'Verlauf',
-            style: TextStyle(
-              fontSize: Theme.of(context).textTheme.titleMedium?.fontSize,
-              fontWeight: FontWeight.bold,
-            ),
+            style: Theme.of(context)
+                .textTheme
+                .titleMedium
+                ?.copyWith(fontWeight: FontWeight.bold),
           ),
         ),
         const SizedBox(height: 12),

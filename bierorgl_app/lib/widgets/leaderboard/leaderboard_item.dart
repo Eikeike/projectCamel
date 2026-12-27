@@ -54,10 +54,9 @@ class LeaderboardItem<T> extends StatelessWidget {
             backgroundColor: colorScheme.primaryContainer,
             child: Text(
               initial,
-              style: TextStyle(
+              style: theme.textTheme.labelLarge?.copyWith(
                 color: colorScheme.onPrimaryContainer,
                 fontWeight: FontWeight.bold,
-                fontSize: 14,
               ),
             ),
           ),

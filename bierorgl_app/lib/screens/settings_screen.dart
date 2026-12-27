@@ -106,9 +106,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             // ================================================================
             // 1. DARSTELLUNG
             // ================================================================
-            const Text(
+            Text(
               'Darstellung',
-              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+              style: Theme.of(context).textTheme
+                  .titleMedium
+                  ?.copyWith(fontWeight: FontWeight.bold),
             ),
             const SizedBox(height: 16),
             Container(
@@ -191,9 +193,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             // 2. DATEN & SYNCHRONISIERUNG
             // ================================================================
             const SizedBox(height: 32),
-            const Text(
+            Text(
               'Daten & Sync',
-              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+              style: Theme.of(context).textTheme
+                  .titleMedium
+                  ?.copyWith(fontWeight: FontWeight.bold),
             ),
             const SizedBox(height: 16),
             Container(
@@ -259,11 +263,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   const SizedBox(width: 8),
                   Text(
                     'Geheime Optionen',
-                    style: TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.bold,
-                      color: Theme.of(context).colorScheme.primary,
-                    ),
+                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.bold,
+                          color: Theme.of(context).colorScheme.primary,
+                        ),
                   ),
                 ],
               ),
@@ -371,9 +374,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             // 4. INFO
             // ================================================================
             const SizedBox(height: 32),
-            const Text(
+            Text(
               'Info',
-              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+              style: Theme.of(context).textTheme
+                  .titleMedium
+                  ?.copyWith(fontWeight: FontWeight.bold),
             ),
             const SizedBox(height: 16),
             Container(
@@ -423,9 +428,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             // 5. BENUTZERKONTO
             // ================================================================
             const SizedBox(height: 32),
-            const Text(
+            Text(
               'Benutzerkonto',
-              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+              style: Theme.of(context).textTheme
+                  .titleMedium
+                  ?.copyWith(fontWeight: FontWeight.bold),
             ),
             const SizedBox(height: 16),
             Container(
@@ -632,8 +639,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             ),
             const SizedBox(height: 8),
             Text(name,
-                style: TextStyle(
-                    fontSize: 12,
+                style: Theme.of(context).textTheme.labelMedium?.copyWith(
                     fontWeight:
                         isSelected ? FontWeight.bold : FontWeight.normal,
                     color: isSelected
