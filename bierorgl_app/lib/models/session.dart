@@ -45,10 +45,6 @@ class Session {
 
   double get volumeLiters => volumeML / 1000.0;
   Duration get duration => Duration(milliseconds: durationMS);
-  double? get avgFlowRateLPerS {
-    if (durationMS <= 0 || volumeML <= 0) return null;
-    return volumeLiters / (durationMS / 1000.0);
-  }
 
   String get displayName => name?.isNotEmpty == true
       ? name!

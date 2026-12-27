@@ -28,12 +28,6 @@ class SecretSettingsNotifier extends Notifier<bool> {
     await prefs.setBool(_key, true);
     state = true; // UI aktualisiert sich sofort
   }
-
-  Future<void> lock() async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.remove(_key);
-    state = false;
-  }
 }
 
 // Der Provider Definition

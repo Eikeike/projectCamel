@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:project_camel/screens/password_reset_screen.dart';
 import 'package:project_camel/screens/register_screen.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import 'package:project_camel/auth/auth_providers.dart';
 import 'package:project_camel/services/database_helper.dart';
@@ -10,19 +9,6 @@ import 'package:project_camel/widgets/login_form.dart';
 
 class LoginScreen extends ConsumerWidget {
   const LoginScreen({super.key});
-
-  Future<void> _launchURL(BuildContext context) async {
-    final Uri url = Uri.parse(
-      'https://dev.trichter.biertrinkenistgesund.de/register/',
-    );
-    if (!await launchUrl(url, mode: LaunchMode.externalApplication)) {
-      if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Konnte die URL nicht öffnen: $url')),
-        );
-      }
-    }
-  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {

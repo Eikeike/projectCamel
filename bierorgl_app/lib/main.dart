@@ -9,7 +9,6 @@ import 'providers.dart'; // Hier sollte dein autoSyncControllerProvider sein
 import 'auth/auth_providers.dart'; // Hier ist dein authControllerProvider
 import 'screens/login_screen.dart';
 import 'screens/home_screen.dart';
-import 'screens/device_selection_screen.dart';
 import 'widgets/environment_badge.dart';
 
 // Core & Theme Imports
@@ -137,9 +136,6 @@ class MyApp extends ConsumerWidget {
 
       // --- NAVIGATION ---
       home: const AuthGate(),
-      routes: {
-        '/bluetooth': (context) => const DeviceSelectionScreen(),
-      },
     );
   }
 }

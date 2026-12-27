@@ -117,28 +117,6 @@ final sessionRepositoryProvider = Provider<SessionRepository>((ref) {
   );
 });
 
-final allSessionsProvider = StreamProvider<List<Session>>((ref) {
-  final repo = ref.watch(sessionRepositoryProvider);
-  final bus = ref.watch(dbChangeBusProvider);
-
-  return watchQuery(
-    bus: bus.stream,
-    topic: DbTopic.sessions,
-    query: repo.getAllSessions,
-  );
-});
-
-final sessionByIdProvider = StreamProvider.family<Session?, String>((ref, id) {
-  final repo = ref.watch(sessionRepositoryProvider);
-  final bus = ref.watch(dbChangeBusProvider);
-
-  return watchQuery(
-    bus: bus.stream,
-    topic: DbTopic.sessions,
-    query: () => repo.getSessionById(id),
-  );
-});
-
 final sessionsByUserIDProvider =
     StreamProvider.family<List<Session>, String>((ref, userID) {
   final repo = ref.watch(sessionRepositoryProvider);

@@ -243,29 +243,6 @@ class AuthRepository implements ApiClient {
     await _storage.write('refresh_token', refreshToken);
   }
 
-  Future<String?> _ensureValidAccessTokenOfflineSafe() async {
-    final token = await _storage.read('access_token');
-    if (token == null) return null;
-
-    if (!JwtDecoder.isExpired(token)) return token;
-    final refreshed = await _refreshSingleFlight();
-    if (refreshed != RefreshResult.success) return null;
-
-    return await _storage.read('access_token');
-  }
-
-  Future<String?> getUserID() async {
-    try {
-      final token = await _ensureValidAccessTokenOfflineSafe();
-      if (token == null) return null;
-
-      final decodedToken = JwtDecoder.decode(token);
-      return decodedToken['user_id']?.toString();
-    } catch (_) {
-      return null;
-    }
-  }
-
   Future<void> logout() async {
     await _storage.delete('access_token');
     await _storage.delete('refresh_token');

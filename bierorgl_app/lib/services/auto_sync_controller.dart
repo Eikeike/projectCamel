@@ -21,10 +21,6 @@ class AutoSyncController {
     _debounceTimer?.cancel();
   }
 
-  void enable() {
-    _enabled = true;
-  }
-
   void triggerSync() {
     if (!_enabled) return;
     _hasPendingChanges = true;

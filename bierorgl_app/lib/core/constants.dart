@@ -18,7 +18,6 @@ class AppConstants {
       'https://basemaps.cartocdn.com/rastertiles/${dark ? 'dark_all' : 'light_all'}'
       '/{z}/{x}/{y}.png?key=${Secrets.cartoApiKey}';
 
-  static const bleDeviceId = 'ABC-123';
   static const autoSyncDebounceIntervalSeconds = 7;
 
   // --- UI KONFIGURATION ---
