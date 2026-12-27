@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../services/trichter_firmware_update.dart';
 import '../services/trichter_connection_service.dart';
 import '../theme/success_colors.dart';
+import 'section.dart';
 
 class FirmwareUpdateSection extends ConsumerStatefulWidget {
   const FirmwareUpdateSection({
@@ -96,18 +97,9 @@ class _FirmwareUpdateSectionState extends ConsumerState<FirmwareUpdateSection> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           const SizedBox(height: 32),
-          Text(
-            'Firmware',
-            style: Theme.of(context).textTheme
-                .titleMedium
-                ?.copyWith(fontWeight: FontWeight.bold),
-          ),
+          const SectionTitle('Firmware'),
           const SizedBox(height: 16),
-          Container(
-            decoration: BoxDecoration(
-              color: Theme.of(context).colorScheme.surfaceContainer,
-              borderRadius: BorderRadius.circular(16),
-            ),
+          SectionCard(
             child: Column(
               children: [
                 // 1. Current Version Row (only show if connected or no success state)

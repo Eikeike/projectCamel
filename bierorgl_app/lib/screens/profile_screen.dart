@@ -12,6 +12,7 @@ import 'package:project_camel/screens/event_edit_screen.dart';
 // import 'package:project_camel/screens/new_session_screen.dart';
 import 'package:project_camel/widgets/map_layers.dart';
 import 'package:project_camel/widgets/pie_chart.dart';
+import 'package:project_camel/widgets/section.dart';
 import 'package:project_camel/widgets/session_list.dart';
 import '../auth/auth_providers.dart';
 import '../screens/new_session_screen.dart';
@@ -308,11 +309,7 @@ class _LocationsCard extends StatelessWidget {
                 children: [
                   Icon(Icons.map_outlined, color: theme.colorScheme.primary),
                   const SizedBox(width: 8),
-                  Text(
-                    'Trichter-Orte',
-                    style: theme.textTheme.titleMedium
-                        ?.copyWith(fontWeight: FontWeight.bold),
-                  ),
+                  const SectionTitle('Trichter-Orte'),
                 ],
               ),
               Text(
@@ -629,12 +626,8 @@ class _StatCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return Container(
+    return SectionCard(
       padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: theme.colorScheme.surfaceContainer,
-        borderRadius: BorderRadius.circular(16),
-      ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -684,23 +677,12 @@ class _PieChartSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
+    return SectionCard(
       padding: const EdgeInsets.all(20),
-      width: double.infinity,
-      decoration: BoxDecoration(
-        color: Theme.of(context).colorScheme.surfaceContainer,
-        borderRadius: BorderRadius.circular(16),
-      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            'Volumenverteilung',
-            style: Theme.of(context)
-                .textTheme
-                .titleMedium
-                ?.copyWith(fontWeight: FontWeight.bold),
-          ),
+          const SectionTitle('Volumenverteilung'),
           SizedBox(
             height: 220,
             width: double.infinity,
@@ -724,21 +706,12 @@ class _MostEventCard extends ConsumerWidget {
         ? const AsyncValue<Event?>.data(null)
         : ref.watch(eventByIdProvider(mostEvent!.eventId));
 
-    return Container(
-      width: double.infinity,
+    return SectionCard(
       padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        color: theme.colorScheme.surfaceContainer,
-        borderRadius: BorderRadius.circular(16),
-      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            'Meistgetrichtert',
-            style: theme.textTheme.titleMedium
-                ?.copyWith(fontWeight: FontWeight.bold),
-          ),
+          const SectionTitle('Meistgetrichtert'),
           const SizedBox(height: 16),
           if (mostEvent == null)
             Text(
@@ -835,14 +808,10 @@ class _HistorySection extends StatelessWidget {
 
     return SliverMainAxisGroup(
       slivers: [
-        SliverToBoxAdapter(
+        const SliverToBoxAdapter(
           child: Padding(
-            padding: const EdgeInsets.only(bottom: 12),
-            child: Text(
-              'Verlauf',
-              style: theme.textTheme.titleMedium
-                  ?.copyWith(fontWeight: FontWeight.bold),
-            ),
+            padding: EdgeInsets.only(bottom: 12),
+            child: SectionTitle('Verlauf'),
           ),
         ),
         if (sessions.isEmpty)

@@ -4,6 +4,7 @@ import 'package:project_camel/auth/auth_providers.dart';
 import 'package:project_camel/providers.dart';
 import '../core/constants.dart';
 import '../theme/theme_provider.dart';
+import '../widgets/section.dart';
 import '../widgets/software_update_section.dart';
 // Importiere den neuen Provider hier (Pfad ggf. anpassen):
 import '../services/secret_settings_provider.dart';
@@ -106,19 +107,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             // ================================================================
             // 1. DARSTELLUNG
             // ================================================================
-            Text(
-              'Darstellung',
-              style: Theme.of(context).textTheme
-                  .titleMedium
-                  ?.copyWith(fontWeight: FontWeight.bold),
-            ),
+            const SectionTitle('Darstellung'),
             const SizedBox(height: 16),
-            Container(
+            SectionCard(
               padding: const EdgeInsets.symmetric(vertical: 20),
-              decoration: BoxDecoration(
-                color: Theme.of(context).colorScheme.surfaceContainer,
-                borderRadius: BorderRadius.circular(16),
-              ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -193,18 +185,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             // 2. DATEN & SYNCHRONISIERUNG
             // ================================================================
             const SizedBox(height: 32),
-            Text(
-              'Daten & Sync',
-              style: Theme.of(context).textTheme
-                  .titleMedium
-                  ?.copyWith(fontWeight: FontWeight.bold),
-            ),
+            const SectionTitle('Daten & Sync'),
             const SizedBox(height: 16),
-            Container(
-              decoration: BoxDecoration(
-                color: Theme.of(context).colorScheme.surfaceContainer,
-                borderRadius: BorderRadius.circular(16),
-              ),
+            SectionCard(
               child: Column(
                 children: [
                   ListTile(
@@ -374,18 +357,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             // 4. INFO
             // ================================================================
             const SizedBox(height: 32),
-            Text(
-              'Info',
-              style: Theme.of(context).textTheme
-                  .titleMedium
-                  ?.copyWith(fontWeight: FontWeight.bold),
-            ),
+            const SectionTitle('Info'),
             const SizedBox(height: 16),
-            Container(
-              decoration: BoxDecoration(
-                color: Theme.of(context).colorScheme.surfaceContainer,
-                borderRadius: BorderRadius.circular(16),
-              ),
+            SectionCard(
               child: Column(
                 children: [
                   ListTile(
@@ -428,18 +402,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             // 5. BENUTZERKONTO
             // ================================================================
             const SizedBox(height: 32),
-            Text(
-              'Benutzerkonto',
-              style: Theme.of(context).textTheme
-                  .titleMedium
-                  ?.copyWith(fontWeight: FontWeight.bold),
-            ),
+            const SectionTitle('Benutzerkonto'),
             const SizedBox(height: 16),
-            Container(
-              decoration: BoxDecoration(
-                color: Theme.of(context).colorScheme.surfaceContainer,
-                borderRadius: BorderRadius.circular(16),
-              ),
+            SectionCard(
               child: Column(
                 children: [
                   ListTile(

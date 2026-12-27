@@ -11,6 +11,7 @@ import 'package:project_camel/models/session.dart';
 import '../services/session_calculator_service.dart';
 import '../services/session_state_provider.dart';
 import '../widgets/location_picker.dart';
+import '../widgets/section.dart';
 import '../widgets/speed_graph.dart';
 import '../widgets/selection_list.dart'; // Stelle sicher, dass hier deine angepasste SelectionList liegt
 
@@ -358,9 +359,7 @@ class _SessionScreenState extends ConsumerState<SessionScreen> {
             const SizedBox(height: sectionGap), // Großer Abstand
 
             // 3. Karte
-            Text('Ort',
-                style: theme.textTheme.titleMedium
-                    ?.copyWith(fontWeight: FontWeight.bold)),
+            const SectionTitle('Ort'),
             const SizedBox(height: labelGap), // Kleiner Abstand zum Inhalt
             LocationPicker(
               location: _selectedLocation,
@@ -372,9 +371,7 @@ class _SessionScreenState extends ConsumerState<SessionScreen> {
             const SizedBox(height: sectionGap), // Großer Abstand
 
             // 4. Volumen
-            Text('Menge',
-                style: theme.textTheme.titleMedium
-                    ?.copyWith(fontWeight: FontWeight.bold)),
+            const SectionTitle('Menge'),
             const SizedBox(height: labelGap), // Kleiner Abstand zum Inhalt
 
             Row(

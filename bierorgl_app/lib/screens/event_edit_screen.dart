@@ -8,6 +8,7 @@ import 'package:project_camel/models/event.dart';
 import 'package:project_camel/providers.dart';
 import 'package:project_camel/screens/new_session_screen.dart';
 import 'package:project_camel/widgets/location_picker.dart';
+import 'package:project_camel/widgets/section.dart';
 import 'package:project_camel/widgets/session_list.dart';
 
 class EventEditScreen extends ConsumerStatefulWidget {
@@ -285,9 +286,7 @@ class _EventEditScreenState extends ConsumerState<EventEditScreen> {
                     ],
                   ),
                   const SizedBox(height: 24),
-                  Text('Veranstaltungsort',
-                      style: theme.textTheme.titleMedium
-                          ?.copyWith(fontWeight: FontWeight.bold)),
+                  const SectionTitle('Veranstaltungsort'),
                   const SizedBox(height: 8),
                   LocationPicker(
                     location: _selectedLocation,
@@ -348,14 +347,10 @@ class _EventEditScreenState extends ConsumerState<EventEditScreen> {
 
     return SliverMainAxisGroup(
       slivers: [
-        SliverToBoxAdapter(
+        const SliverToBoxAdapter(
           child: Padding(
-            padding: const EdgeInsets.only(bottom: 12),
-            child: Text(
-              'Verlauf',
-              style: theme.textTheme.titleMedium
-                  ?.copyWith(fontWeight: FontWeight.bold),
-            ),
+            padding: EdgeInsets.only(bottom: 12),
+            child: SectionTitle('Verlauf'),
           ),
         ),
         eventSessionsAsync.when(
