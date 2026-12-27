@@ -89,13 +89,11 @@ class EventRepository {
       _table.markSynced(await _db.database, eventID, rev, deleted: deleted);
 
   /// See [SyncedTable.applyFromServer].
-  Future<bool> upsertFromServer(Map<String, dynamic> data,
-          {DatabaseExecutor? executor}) async =>
-      _table.applyFromServer(
-          executor ?? await _db.database, Event.fromServer(data).toDb());
+  Future<void> upsertFromServer(Map<String, dynamic> data, {Batch? batch}) =>
+      _db.write(batch,
+          (b) => _table.applyFromServer(b, Event.fromServer(data).toDb()));
 
   /// Runs of the event keep their eventID and show without an event name.
-  Future<void> deleteFromServer(String eventID,
-          {DatabaseExecutor? executor}) async =>
-      _table.deleteFromServer(executor ?? await _db.database, eventID);
+  Future<void> deleteFromServer(String eventID, {Batch? batch}) =>
+      _db.write(batch, (b) => _table.deleteFromServer(b, eventID));
 }

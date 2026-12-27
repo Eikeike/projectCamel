@@ -87,30 +87,23 @@ class SyncedTable {
     }
   }
 
-  /// Applies a row from the sync feed. Returns false (and changes nothing)
-  /// if the local copy has changes that haven't been uploaded yet: those
-  /// win, and are uploaded on the next push.
-  Future<bool> applyFromServer(
-      DatabaseExecutor db, Map<String, Object?> row) async {
-    final existing = await db.query(table,
-        columns: ['syncStatus'],
-        where: _byId,
-        whereArgs: [row[idColumn]],
-        limit: 1);
-    if (existing.isNotEmpty &&
-        SyncStatus.fromValue(existing.first['syncStatus']).isPending) {
-      return false;
-    }
-    await upsertRow(db, table, idColumn, {
-      'localDeletedAt': null,
-      ...row,
-      'syncStatus': SyncStatus.synced.value,
-    });
-    return true;
-  }
+  /// Applies a row from the sync feed. Changes nothing if the local copy has
+  /// changes that haven't been uploaded yet: those win, and are uploaded on
+  /// the next push.
+  void applyFromServer(Batch batch, Map<String, Object?> row) => upsertRow(
+        batch,
+        table,
+        idColumn,
+        {
+          'localDeletedAt': null,
+          ...row,
+          'syncStatus': SyncStatus.synced.value,
+        },
+        onlyIf: "syncStatus IS NULL OR syncStatus NOT LIKE 'PENDING%'",
+      );
 
   /// Applies a deletion from the sync feed (or a 404 from the server).
   /// Deletes win over unsent local edits.
-  Future<void> deleteFromServer(DatabaseExecutor db, String id) =>
-      db.delete(table, where: _byId, whereArgs: [id]);
+  void deleteFromServer(Batch batch, String id) =>
+      batch.delete(table, where: _byId, whereArgs: [id]);
 }

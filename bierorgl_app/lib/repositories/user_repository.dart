@@ -69,26 +69,22 @@ class UserRepository {
   }
 
   /// Applies a user from the sync feed.
-  Future<void> upsertFromServer(
-    Map<String, dynamic> data, {
-    DatabaseExecutor? executor,
-  }) async {
-    final db = executor ?? await _db.database;
-    await upsertRow(db, 'User', 'userID', {
-      ...User.fromServer(data).toDb(),
-      'localDeletedAt': null,
-      'syncStatus': SyncStatus.synced.value,
-    });
-  }
+  Future<void> upsertFromServer(Map<String, dynamic> data, {Batch? batch}) =>
+      _db.write(
+          batch,
+          (b) => upsertRow(b, 'User', 'userID', {
+                ...User.fromServer(data).toDb(),
+                'localDeletedAt': null,
+                'syncStatus': SyncStatus.synced.value,
+              }));
 
   /// Applies a user deletion from the sync feed. Their runs stay, shown as
   /// "Gelöschter Nutzer". The server sends those run updates itself; this
   /// also covers runs it hard-deleted before it started doing that.
-  Future<void> deleteFromServer(String userID,
-      {DatabaseExecutor? executor}) async {
-    final db = executor ?? await _db.database;
-    await db.update('Session', {'userID': null},
-        where: 'userID = ?', whereArgs: [userID]);
-    await db.delete('User', where: 'userID = ?', whereArgs: [userID]);
-  }
+  Future<void> deleteFromServer(String userID, {Batch? batch}) =>
+      _db.write(batch, (b) {
+        b.update('Session', {'userID': null},
+            where: 'userID = ?', whereArgs: [userID]);
+        b.delete('User', where: 'userID = ?', whereArgs: [userID]);
+      });
 }

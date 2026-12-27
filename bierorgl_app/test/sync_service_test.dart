@@ -203,6 +203,26 @@ void main() {
       expect(r['syncStatus'], SyncStatus.pendingCreate.value);
     });
 
+    test('applies changes to the same run in feed order', () async {
+      // Unsent local change: ignored by the upsert, dropped by the delete.
+      await sessions.saveSessionForSync(localSession('a', name: 'mine'));
+      api.handler = (_, __, ___, ____) => feedPage([
+            change(1, 'session', 'a', 'upsert', serverSession('a')),
+            change(2, 'session', 'a', 'delete'),
+            change(3, 'session', 'a', 'upsert',
+                {...serverSession('a'), 'name': 'recreated'}),
+            change(4, 'session', 'b', 'upsert', serverSession('b')),
+            change(5, 'session', 'b', 'delete'),
+          ], next: 5);
+
+      await sync.pull();
+
+      final r = await row('a');
+      expect(r!['name'], 'recreated');
+      expect(r['syncStatus'], SyncStatus.synced.value);
+      expect(await row('b'), isNull);
+    });
+
     test('a deleted user\'s runs stay, shown as deleted user', () async {
       await sessions.saveSessionForSync(localSession('a'));
       await sessions.markSynced('a', 1, deleted: false);

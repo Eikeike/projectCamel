@@ -48,7 +48,8 @@ A POST answers with the row the server stored; the app adopts it, because for
 a known id the caller may not change, the server keeps its own version.
 
 **Pull**: `GET /api/sync/?since=<cursor>` page by page until `has_more` is
-false. Each page is applied in one transaction together with the new cursor.
+false. Each page is applied as one batch, in one transaction together with the
+new cursor.
 A row that still has unsent local changes is not overwritten (deletes from the
 server still win). An entry that can't be parsed is logged and skipped, so it
 can never block the sync for good.

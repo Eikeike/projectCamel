@@ -109,11 +109,9 @@ class SyncService {
     required Map<String, dynamic> Function() payload,
     required Future<void> Function(String id, int rev, {required bool deleted})
         markSynced,
-    required Future<bool> Function(Map<String, dynamic> data,
-            {DatabaseExecutor? executor})
+    required Future<void> Function(Map<String, dynamic> data, {Batch? batch})
         applyFromServer,
-    required Future<void> Function(String id, {DatabaseExecutor? executor})
-        deleteLocally,
+    required Future<void> Function(String id, {Batch? batch}) deleteLocally,
     required DbTopic topic,
   }) async {
     final (:item, :status, :rev) = pending;
@@ -181,20 +179,16 @@ class SyncService {
   Future<void> _adoptCreateResponse(
     Object? data, {
     required String id,
-    required Future<bool> Function(Map<String, dynamic> data,
-            {DatabaseExecutor? executor})
+    required Future<void> Function(Map<String, dynamic> data, {Batch? batch})
         applyFromServer,
-    required Future<void> Function(String id, {DatabaseExecutor? executor})
-        deleteLocally,
+    required Future<void> Function(String id, {Batch? batch}) deleteLocally,
     required DbTopic topic,
   }) async {
     if (data is! Map<String, dynamic> || data['id'] != id) return;
-    if (data['deleted_at'] != null) {
-      await deleteLocally(id);
-      bus.add(topic);
-    } else if (await applyFromServer(data)) {
-      bus.add(topic);
-    }
+    await (data['deleted_at'] != null
+        ? deleteLocally(id)
+        : applyFromServer(data));
+    bus.add(topic);
   }
 
   /// Replaces our copy with the server's after it refused our change.
@@ -203,11 +197,9 @@ class SyncService {
   Future<void> _restoreFromServer(
     String path, {
     required String id,
-    required Future<bool> Function(Map<String, dynamic> data,
-            {DatabaseExecutor? executor})
+    required Future<void> Function(Map<String, dynamic> data, {Batch? batch})
         applyFromServer,
-    required Future<void> Function(String id, {DatabaseExecutor? executor})
-        deleteLocally,
+    required Future<void> Function(String id, {Batch? batch}) deleteLocally,
     required DbTopic topic,
   }) async {
     _log('$path: not allowed to change it, restoring the server version');
@@ -218,12 +210,11 @@ class SyncService {
       if (e.response?.statusCode != 404) rethrow;
       // Gone on the server too.
     }
-    final database = await db.database;
-    await database.transaction((txn) async {
-      // Drop our pending copy first, else applyFromServer would keep it.
-      await deleteLocally(id, executor: txn);
-      if (data != null) await applyFromServer(data, executor: txn);
-    });
+    final batch = (await db.database).batch();
+    // Drop our pending copy first, else applyFromServer would keep it.
+    await deleteLocally(id, batch: batch);
+    if (data != null) await applyFromServer(data, batch: batch);
+    await batch.commit(noResult: true);
     bus.add(topic);
   }
 
@@ -270,13 +261,15 @@ class SyncService {
       final changed = <DbTopic>{};
       final database = await db.database;
       await database.transaction((txn) async {
+        // One batch per page: a single call to the database instead of
+        // several per change.
+        final batch = txn.batch();
         for (final change in changes) {
           try {
             final c = change as Map<String, dynamic>;
-            changed.addAll(await _apply(c, txn));
+            changed.addAll(await _apply(c, batch));
             if (resyncing) {
-              await db.markSeenInResync(
-                  txn, c['type'] as String, c['id'] as String);
+              db.markSeenInResync(batch, c['type'] as String, c['id'] as String);
             }
           } catch (e) {
             // One unusable entry must not block every later change for
@@ -284,6 +277,8 @@ class SyncService {
             _log('skipping unusable change $change: $e');
           }
         }
+        // continueOnError: skip what the database refuses, as above.
+        await batch.commit(noResult: true, continueOnError: true);
         await db.setDbSequence(nextCursor, executor: txn);
         // First sync with an epoch-aware server: adopt its epoch.
         if (epoch == null && serverEpoch != null) {
@@ -308,9 +303,8 @@ class SyncService {
     }
   }
 
-  /// Applies one change. Returns the topics that changed.
-  Future<Set<DbTopic>> _apply(
-      Map<String, dynamic> change, DatabaseExecutor txn) async {
+  /// Queues one change on [batch]. Returns the topics it touches.
+  Future<Set<DbTopic>> _apply(Map<String, dynamic> change, Batch batch) async {
     final type = change['type'] as String;
     final op = change['op'] as String;
     final id = change['id'] as String;
@@ -319,13 +313,13 @@ class SyncService {
     if (op == 'delete') {
       switch (type) {
         case 'user':
-          await userRepo.deleteFromServer(id, executor: txn);
+          await userRepo.deleteFromServer(id, batch: batch);
           return {DbTopic.users, DbTopic.sessions};
         case 'event':
-          await eventRepo.deleteFromServer(id, executor: txn);
+          await eventRepo.deleteFromServer(id, batch: batch);
           return {DbTopic.events, DbTopic.sessions};
         case 'session':
-          await sessionRepo.deleteFromServer(id, executor: txn);
+          await sessionRepo.deleteFromServer(id, batch: batch);
           return {DbTopic.sessions};
       }
     } else if (op == 'upsert') {
@@ -334,15 +328,14 @@ class SyncService {
       }
       switch (type) {
         case 'user':
-          await userRepo.upsertFromServer(data, executor: txn);
+          await userRepo.upsertFromServer(data, batch: batch);
           return {DbTopic.users, DbTopic.sessions};
         case 'event':
-          final applied = await eventRepo.upsertFromServer(data, executor: txn);
-          return applied ? {DbTopic.events, DbTopic.sessions} : {};
+          await eventRepo.upsertFromServer(data, batch: batch);
+          return {DbTopic.events, DbTopic.sessions};
         case 'session':
-          final applied =
-              await sessionRepo.upsertFromServer(data, executor: txn);
-          return applied ? {DbTopic.sessions} : {};
+          await sessionRepo.upsertFromServer(data, batch: batch);
+          return {DbTopic.sessions};
       }
     }
     // Unknown types/ops come from newer servers; ignore them.

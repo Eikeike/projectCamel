@@ -112,16 +112,16 @@ class SessionRepository {
       _table.markSynced(await _db.database, sessionID, rev, deleted: deleted);
 
   /// See [SyncedTable.applyFromServer].
-  Future<bool> upsertFromServer(Map<String, dynamic> data,
-          {DatabaseExecutor? executor}) async =>
-      _table.applyFromServer(executor ?? await _db.database, {
-        ...Session.fromServer(data).toDb(),
-        'localDeletedAt': data['deleted_at'] as String?,
-      });
+  Future<void> upsertFromServer(Map<String, dynamic> data, {Batch? batch}) =>
+      _db.write(
+          batch,
+          (b) => _table.applyFromServer(b, {
+                ...Session.fromServer(data).toDb(),
+                'localDeletedAt': data['deleted_at'] as String?,
+              }));
 
-  Future<void> deleteFromServer(String sessionID,
-          {DatabaseExecutor? executor}) async =>
-      _table.deleteFromServer(executor ?? await _db.database, sessionID);
+  Future<void> deleteFromServer(String sessionID, {Batch? batch}) =>
+      _db.write(batch, (b) => _table.deleteFromServer(b, sessionID));
 
   // --- LEADERBOARD ---
 

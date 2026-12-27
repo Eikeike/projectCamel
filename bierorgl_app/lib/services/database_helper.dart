@@ -56,6 +56,15 @@ class DatabaseHelper {
     );
   }
 
+  /// Queues writes on [batch], or runs them right away in a batch of their
+  /// own if it is null. Lets the sync apply a whole page in one go.
+  Future<void> write(Batch? batch, void Function(Batch batch) queue) async {
+    if (batch != null) return queue(batch);
+    final own = (await database).batch();
+    queue(own);
+    await own.commit(noResult: true);
+  }
+
   // --- SCHEMA ---
   //
   // The local database is a copy of the server. To change the schema: edit
@@ -222,8 +231,8 @@ class DatabaseHelper {
   }
 
   /// Records that the running resync received [type]/[id] from the server.
-  Future<void> markSeenInResync(DatabaseExecutor txn, String type, String id) =>
-      txn.insert('ResyncSeen', {'type': type, 'id': id},
+  void markSeenInResync(Batch batch, String type, String id) =>
+      batch.insert('ResyncSeen', {'type': type, 'id': id},
           conflictAlgorithm: ConflictAlgorithm.ignore);
 
   /// Ends a full resync: deletes synced rows the server didn't send, i.e.
@@ -249,20 +258,25 @@ class DatabaseHelper {
   }
 }
 
-/// Insert [row], or update the existing row with the same [idColumn].
+/// Insert [row], or update the existing row with the same [idColumn]. With
+/// [onlyIf] (an SQL condition), an existing row that doesn't match it is left
+/// alone.
 ///
 /// Use this instead of `ConflictAlgorithm.replace`: REPLACE deletes the old
 /// row first, which resets columns missing from [row] (like localRev) and
 /// would fire ON DELETE CASCADE if foreign keys were ever enabled.
-Future<void> upsertRow(
-  DatabaseExecutor db,
+void upsertRow(
+  Batch batch,
   String table,
   String idColumn,
-  Map<String, Object?> row,
-) async {
-  final updated = await db
-      .update(table, row, where: '$idColumn = ?', whereArgs: [row[idColumn]]);
-  if (updated == 0) await db.insert(table, row);
+  Map<String, Object?> row, {
+  String? onlyIf,
+}) {
+  batch.update(table, row,
+      where: '$idColumn = ?${onlyIf == null ? '' : ' AND ($onlyIf)'}',
+      whereArgs: [row[idColumn]]);
+  // Does nothing if the row exists.
+  batch.insert(table, row, conflictAlgorithm: ConflictAlgorithm.ignore);
 }
 
 // --- CHANGE BUS ---
