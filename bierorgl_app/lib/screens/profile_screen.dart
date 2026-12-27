@@ -328,6 +328,7 @@ class _LocationsCard extends StatelessWidget {
             height: 250,
             child: FlutterMap(
               options: MapOptions(
+                backgroundColor: MapTiles.backgroundOf(context),
                 initialCameraFit: CameraFit.coordinates(
                   coordinates: validPoints,
                   padding: const EdgeInsets.all(50),

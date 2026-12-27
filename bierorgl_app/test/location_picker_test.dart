@@ -33,8 +33,11 @@ void main() {
               });
 
   Future<void> show(WidgetTester tester,
-      {required bool isEditing, bool locateOnStart = false}) async {
+      {required bool isEditing,
+      bool locateOnStart = false,
+      Brightness brightness = Brightness.light}) async {
     await tester.pumpWidget(MaterialApp(
+      theme: ThemeData(brightness: brightness),
       home: Scaffold(
         body: StatefulBuilder(
           builder: (_, setState) => LocationPicker(
@@ -70,6 +73,13 @@ void main() {
 
     expect(location, isNull);
     expect(find.byTooltip('Mein Standort'), findsNothing);
+  });
+
+  testWidgets('has a dark background in dark mode', (tester) async {
+    await show(tester, isEditing: false, brightness: Brightness.dark);
+
+    final map = tester.widget<FlutterMap>(find.byType(FlutterMap));
+    expect(map.options.backgroundColor.computeLuminance(), lessThan(0.1));
   });
 
   testWidgets('preselects the current position', (tester) async {

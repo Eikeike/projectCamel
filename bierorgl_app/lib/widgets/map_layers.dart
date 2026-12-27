@@ -6,10 +6,17 @@ import 'package:project_camel/core/constants.dart';
 class MapTiles extends StatelessWidget {
   const MapTiles({super.key});
 
+  /// The land color of the tiles, for [MapOptions.backgroundColor]. Without it
+  /// the map is light gray until the tiles are loaded, a flash in dark mode.
+  static Color backgroundOf(BuildContext context) =>
+      _isDark(context) ? const Color(0xFF262626) : const Color(0xFFFAFAF8);
+
+  static bool _isDark(BuildContext context) =>
+      Theme.of(context).brightness == Brightness.dark;
+
   @override
   Widget build(BuildContext context) => TileLayer(
-        urlTemplate: AppConstants.mapTileUrl(
-            dark: Theme.of(context).brightness == Brightness.dark),
+        urlTemplate: AppConstants.mapTileUrl(dark: _isDark(context)),
         userAgentPackageName: 'com.tim.bierorgl',
       );
 }

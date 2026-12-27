@@ -109,6 +109,7 @@ class _LocationPickerState extends State<LocationPicker> {
                 child: FlutterMap(
                   mapController: _mapController,
                   options: MapOptions(
+                    backgroundColor: MapTiles.backgroundOf(context),
                     initialCenter: location ?? _germany,
                     initialZoom: location != null ? _closeZoom : 5.0,
                     interactionOptions: InteractionOptions(
