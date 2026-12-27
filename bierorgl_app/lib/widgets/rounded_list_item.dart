@@ -24,13 +24,15 @@ class RoundedListItem extends StatelessWidget {
       bottom: isLast ? const Radius.circular(12) : Radius.zero,
     );
 
-    return Container(
-      decoration: BoxDecoration(
+    return Padding(
+      padding: isFirst ? EdgeInsets.zero : const EdgeInsets.only(top: 5),
+      // A Material, so the tap effect of the row is visible.
+      child: Material(
         color: Theme.of(context).colorScheme.surfaceContainerLow,
         borderRadius: borderRadius,
+        clipBehavior: Clip.antiAlias,
+        child: child,
       ),
-      margin: isFirst ? EdgeInsets.zero : const EdgeInsets.only(top: 5),
-      child: child,
     );
   }
 }
