@@ -114,6 +114,7 @@ class BluetoothSettingsTile extends ConsumerWidget {
     showModalBottomSheet(
       context: context,
       isScrollControlled: true, // Erlaubt dynamische Höhe
+      showDragHandle: true,
       backgroundColor: Theme.of(context).colorScheme.surface,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
@@ -132,26 +133,12 @@ class BluetoothSettingsTile extends ConsumerWidget {
               padding: EdgeInsets.only(
                 left: 16,
                 right: 16,
-                top: 12,
                 bottom: MediaQuery.of(context).padding.bottom + 16,
               ),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  // --- Griff (Handle) ---
-                  Center(
-                    child: Container(
-                      width: 32,
-                      height: 4,
-                      decoration: BoxDecoration(
-                        color: Theme.of(context).colorScheme.outlineVariant,
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 24),
-
                   // ---------------------------------------------------------
                   // FALL A: VERBUNDEN -> Control Center anzeigen
                   // ---------------------------------------------------------
