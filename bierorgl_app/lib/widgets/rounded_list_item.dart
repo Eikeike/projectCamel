@@ -1,13 +1,13 @@
 import 'package:flutter/material.dart';
 
-/// Reusable container widget for leaderboard list items with dynamic border radius
-/// Handles rounded corners: top for first item, bottom for last item, none for middle items
-class LeaderboardListItemContainer extends StatelessWidget {
+/// Background of a row in a list of runs or rankings. The rows form one block:
+/// only the first and last one have rounded corners.
+class RoundedListItem extends StatelessWidget {
   final int index;
   final int totalCount;
   final Widget child;
 
-  const LeaderboardListItemContainer({
+  const RoundedListItem({
     super.key,
     required this.index,
     required this.totalCount,

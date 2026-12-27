@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:project_camel/models/session.dart';
+import 'package:project_camel/widgets/rounded_list_item.dart';
 import 'package:project_camel/widgets/session_list_tile.dart';
 
 /// Runs as a sliver for a CustomScrollView: only the visible rows are built,
@@ -23,36 +24,19 @@ class SliverSessionList extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-
-    return SliverList.separated(
+    return SliverList.builder(
       itemCount: sessions.length,
-      separatorBuilder: (_, __) => const SizedBox(height: 5),
-      itemBuilder: (context, index) {
-        final session = sessions[index];
-
-        final isFirst = index == 0;
-        final isLast = index == sessions.length - 1;
-
-        final borderRadius = BorderRadius.vertical(
-          top: isFirst ? const Radius.circular(14) : Radius.zero,
-          bottom: isLast ? const Radius.circular(14) : Radius.zero,
-        );
-
-        return Container(
-          decoration: BoxDecoration(
-            color: cs.surfaceContainerLow,
-            borderRadius: borderRadius,
-          ),
-          child: SessionListTile(
-            showAvatar: showAvatar,
-            showEvent: showEvent,
-            showName: showName,
-            session: session,
-            onTap: () => onSessionTap(session),
-          ),
-        );
-      },
+      itemBuilder: (context, index) => RoundedListItem(
+        index: index,
+        totalCount: sessions.length,
+        child: SessionListTile(
+          showAvatar: showAvatar,
+          showEvent: showEvent,
+          showName: showName,
+          session: sessions[index],
+          onTap: () => onSessionTap(sessions[index]),
+        ),
+      ),
     );
   }
 }

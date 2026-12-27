@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import 'leaderboard_list_item_container.dart';
+import '../rounded_list_item.dart';
 
 /// Layout shared by all leaderboard tabs: loading / error / empty states,
 /// then a podium for the top 3 followed by the full ranked list.
@@ -48,7 +48,7 @@ class LeaderboardTabBody<T> extends StatelessWidget {
               padding: const EdgeInsets.fromLTRB(16, 0, 16, 40),
               sliver: SliverList(
                 delegate: SliverChildBuilderDelegate(
-                  (context, index) => LeaderboardListItemContainer(
+                  (context, index) => RoundedListItem(
                     index: index,
                     totalCount: entries.length,
                     child: item(entries[index], index + 1),
