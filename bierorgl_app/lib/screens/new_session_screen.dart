@@ -380,7 +380,7 @@ class _SessionScreenState extends ConsumerState<SessionScreen> {
             if (_isEditing) ...[
               SizedBox(
                 width: double.infinity,
-                child: ElevatedButton(
+                child: FilledButton(
                   onPressed: state.isSaving ? null : _handleSave,
                   child: Padding(
                     padding: const EdgeInsets.symmetric(vertical: 12),
@@ -539,7 +539,7 @@ class _SessionScreenState extends ConsumerState<SessionScreen> {
           TextButton(
               onPressed: () => Navigator.pop(context),
               child: const Text('Abbrechen')),
-          ElevatedButton(
+          FilledButton(
             onPressed: () async {
               if (controller.text.trim().isEmpty) return;
               try {

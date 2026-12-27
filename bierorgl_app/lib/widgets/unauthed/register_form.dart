@@ -193,7 +193,7 @@ class _RegisterFormState extends ConsumerState<RegisterForm> {
         const SizedBox(height: 16),
         SizedBox(
           width: double.infinity,
-          child: ElevatedButton(
+          child: FilledButton(
             onPressed: isLoading ? null : _submit,
             child: isLoading
                 ? const SizedBox(

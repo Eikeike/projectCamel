@@ -243,13 +243,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
           const SizedBox(height: 8),
           const Text('Wähle einen User beim Trichtern aus.'),
           const SizedBox(height: 24),
-          ElevatedButton(
+          FilledButton(
             onPressed: () => setState(() {}),
-            style: ElevatedButton.styleFrom(
-                backgroundColor: Theme.of(context).colorScheme.primary),
-            child: Text('Erneut versuchen',
-                style:
-                    TextStyle(color: Theme.of(context).colorScheme.onPrimary)),
+            child: const Text('Erneut versuchen'),
           ),
         ],
       ),

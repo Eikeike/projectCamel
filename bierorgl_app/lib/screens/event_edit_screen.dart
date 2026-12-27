@@ -289,7 +289,7 @@ class _EventEditScreenState extends ConsumerState<EventEditScreen> {
                   if (_isEditing) ...[
                     SizedBox(
                       width: double.infinity,
-                      child: ElevatedButton(
+                      child: FilledButton(
                         onPressed: _save,
                         child: Padding(
                           padding: const EdgeInsets.symmetric(vertical: 12),

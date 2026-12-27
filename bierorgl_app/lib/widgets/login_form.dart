@@ -75,7 +75,7 @@ class _LoginFormState extends ConsumerState<LoginForm> {
         const SizedBox(height: 24),
         SizedBox(
           width: double.infinity,
-          child: ElevatedButton(
+          child: FilledButton(
             onPressed: isLoading ? null : _submit,
             child: isLoading
                 ? const SizedBox(
