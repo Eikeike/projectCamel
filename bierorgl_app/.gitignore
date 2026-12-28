@@ -46,3 +46,6 @@ app.*.map.json
 
 # Local build secrets (see config/secrets.example.json)
 /config/secrets.json
+
+# Store images: scripts, demo data and results (see tool/store/README.md)
+/tool/
