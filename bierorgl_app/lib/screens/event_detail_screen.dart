@@ -97,7 +97,7 @@ class _EventDetails extends ConsumerWidget {
         ),
       if (recap != null && recap.runCount > 0) RecapNumbers(recap: recap),
       if (recap?.mainSizeML case final size?)
-        RecapPodium(runs: recap!.podium, sizeML: size),
+        RecapPodium(runs: recap!.podium, sizeML: size, race: recap.race),
       if (recap != null && recap.awards.isNotEmpty)
         RecapAwards(awards: recap.awards, isMultiDay: recap.isMultiDay),
       if (recap != null && recap.hasTimeline) RecapTimeline(recap: recap),

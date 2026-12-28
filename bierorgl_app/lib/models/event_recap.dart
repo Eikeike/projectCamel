@@ -67,8 +67,9 @@ class EventRecap {
   }
 }
 
-/// A glass of the race. [ticks] are ms since the start signal.
-typedef RecapRacer = ({Session run, List<int> ticks});
+/// A glass of the race. [ticks] are ms since the start signal, [place] is the
+/// one on the podium (not everyone there has a measurement).
+typedef RecapRacer = ({int place, Session run, List<int> ticks});
 
 enum AwardTone { high, low }
 

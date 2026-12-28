@@ -199,6 +199,10 @@ void main() {
         expect(recapOf([a, b, c]).race.map((r) => r.run.userID), ['a', 'b'],
             reason: '$broken');
         expect(recapOf([a, c]).race, isEmpty, reason: '$broken');
+        // The place is the one on the podium, also with a gap before it.
+        final d = run('d', 1500, values: broken);
+        expect(recapOf([a, b, d]).race.map((r) => r.place), [1, 3],
+            reason: '$broken');
         expect(recapOf([a, c]).podium, hasLength(2), reason: '$broken');
       }
     });

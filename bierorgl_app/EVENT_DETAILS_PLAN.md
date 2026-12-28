@@ -1,8 +1,7 @@
 # Plan: event details as a recap
 
-Status: planned on 2026-12-28. Steps 1 to 4 are done, next is step 5. The runs of the
-race are already in `EventRecap.race`, their fill level is
-`SessionCalculatorService.drunkShare`. Paths are relative to `bierorgl_app/`.
+Status: planned on 2026-12-28. Steps 1 to 5 are done, next is step 6. Paths are
+relative to `bierorgl_app/`.
 
 ## Goal
 
@@ -99,13 +98,15 @@ without runs, treat it as upcoming. Use the same rule for the green dot in
 - Podium: each person's fastest run in the main size, top 3. Reuse `PodiumSession`
   (`lib/widgets/leaderboard/podium_widget.dart`). Name the size in the heading.
 - Race: a card below the podium with one glass per podium run and a button
-  "Rennen starten". The glasses empty in real time, side by side, along the real
-  measurements. A glass that is done shows its time and place. Can be replayed.
+  "Rennen starten". The glasses empty in real time along the real measurements,
+  each one right below its podium step (2, 1, 3). They stay small. A glass that is
+  done shows its time and place. Can be replayed.
 - Fill level at time `t`: share of ticks in `valuesJSON` that are `<= t`,
   interpolated between ticks. **Use the raw ticks, not `flowCurve`:** `flowCurve`
   starts at the first tick, but `durationMS` is the last tick counted from the
   start signal. With `flowCurve`, finish times would not match the podium.
-- A run without a measurement gets no glass. Under two glasses: no race card.
+- A run without a measurement gets no glass, its column stays empty. Under two
+  glasses: no race card.
 - Does not start by itself. With `MediaQuery.disableAnimationsOf`, show the end
   state directly.
 

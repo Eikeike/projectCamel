@@ -42,10 +42,10 @@ class EventRecapService {
     final ranking = _ranking(known, mainSize);
     final podium = ranking.take(3).toList();
     final race = [
-      for (final run in podium)
+      for (final (i, run) in podium.indexed)
         if (SessionCalculatorService.parseTicks(run.valuesJSON)
             case final ticks when ticks.isNotEmpty)
-          (run: run, ticks: ticks),
+          (place: i + 1, run: run, ticks: ticks),
     ];
     final phase = phaseOf(event, lastRun: all.lastOrNull?.startedAt, now: now);
 

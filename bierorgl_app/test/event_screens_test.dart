@@ -32,6 +32,7 @@ import 'package:project_camel/widgets/event_recap/own_recap_card.dart';
 import 'package:project_camel/widgets/event_recap/recap_awards.dart';
 import 'package:project_camel/widgets/event_recap/recap_numbers.dart';
 import 'package:project_camel/widgets/event_recap/recap_podium.dart';
+import 'package:project_camel/widgets/event_recap/recap_race.dart';
 import 'package:project_camel/widgets/event_recap/recap_timeline.dart';
 import 'package:project_camel/widgets/leaderboard/podium_widget.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -503,6 +504,113 @@ void main() {
       expect(find.byType(OwnRecapCard), findsNothing);
       expect(find.byType(FlutterMap), findsOneWidget);
       expect(find.text('Noch keine Trichterungen'), findsOneWidget);
+    });
+
+    group('race', () {
+      final runs = [
+        _run('u1', 3000, values: '[1000,2000,3000]'),
+        _run('u2', 4000, values: '[2000,4000]'),
+        _run('u3', 5000), // no measurement, no glass
+      ];
+      final start = find.text('Rennen starten');
+      final again = find.text('Nochmal ansehen');
+
+      Future<_Events> open(WidgetTester tester, List<Session> runs) async {
+        final repo = await _openApp(tester, events: [_kirmes], runs: runs);
+        await _tap(tester, find.text('Kirmes'));
+        return repo;
+      }
+
+      testWidgets('runs in real time and ends with the podium times',
+          (tester) async {
+        await open(tester, runs);
+        expect(inside(RecapRace, 'name-u3'), findsNothing);
+        expect(inside(RecapRace, '0.00 s'), findsNWidgets(2));
+
+        for (final button in [start, again]) {
+          await tester.ensureVisible(button);
+          await tester.pump();
+          await tester.tap(button);
+          await tester.pump();
+          expect(inside(RecapRace, '0.00 s'), findsNWidgets(2));
+          expect(inside(RecapRace, '1.'), findsNothing);
+
+          await tester.pump(const Duration(milliseconds: 2900));
+          expect(inside(RecapRace, '2.90 s'), findsNWidgets(2));
+          expect(inside(RecapRace, '1.'), findsNothing);
+
+          await tester.pump(const Duration(milliseconds: 200));
+          expect(inside(RecapRace, '3.00 s'), findsOneWidget);
+          expect(inside(RecapRace, '1.'), findsOneWidget);
+          expect(inside(RecapRace, '3.10 s'), findsOneWidget);
+          expect(inside(RecapRace, '2.'), findsNothing);
+
+          await tester.pump(const Duration(milliseconds: 1000));
+          await tester.pump();
+          expect(inside(RecapRace, '2.'), findsOneWidget);
+          for (final time in ['3.00 s', '4.00 s']) {
+            expect(inside(RecapRace, time), findsOneWidget);
+            expect(inside(PodiumSession, time), findsOneWidget);
+          }
+        }
+      });
+
+      testWidgets('has every glass below its podium step', (tester) async {
+        for (final missing in [null, 'u1', 'u2', 'u3']) {
+          await open(tester, [
+            for (final (i, id) in ['u1', 'u2', 'u3'].indexed)
+              _run(id, 3000 + i * 1000,
+                  values: id == missing ? null : '[1000,2000]'),
+          ]);
+          for (final id in ['u1', 'u2', 'u3']) {
+            final glass = inside(RecapRace, 'name-$id');
+            if (id == missing) {
+              expect(glass, findsNothing);
+              continue;
+            }
+            expect(tester.getCenter(glass).dx,
+                tester.getCenter(inside(PodiumSession, 'name-$id')).dx,
+                reason: '$id without $missing');
+          }
+          await tester.pumpWidget(const SizedBox());
+        }
+      });
+
+      testWidgets('goes on when something else changes', (tester) async {
+        final repo = await open(tester, runs);
+        await tester.ensureVisible(start);
+        await tester.pump();
+        await tester.tap(start);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 2000));
+
+        repo.put(const Event(id: 'e1', name: 'Dorffest'));
+        await tester.pump();
+        await tester.pump();
+        expect(find.text('Dorffest'), findsOneWidget);
+        await tester.pump(const Duration(milliseconds: 500));
+
+        expect(inside(RecapRace, '2.50 s'), findsNWidgets(2));
+        await tester.pumpAndSettle();
+      });
+
+      testWidgets('shows only the result without animations', (tester) async {
+        tester.platformDispatcher.accessibilityFeaturesTestValue =
+            const FakeAccessibilityFeatures(disableAnimations: true);
+        addTearDown(
+            tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+        await open(tester, runs);
+
+        expect(start, findsNothing);
+        expect(inside(RecapRace, '1.'), findsOneWidget);
+        expect(inside(RecapRace, '4.00 s'), findsOneWidget);
+      });
+
+      testWidgets('needs two measurements', (tester) async {
+        await open(tester, [runs.first, runs.last]);
+        expect(find.byType(RecapPodium), findsOneWidget);
+        expect(find.byType(RecapRace), findsNothing);
+      });
     });
 
     testWidgets('has awards, the pause with a curve', (tester) async {
