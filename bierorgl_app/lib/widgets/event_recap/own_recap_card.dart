@@ -75,7 +75,7 @@ class _Line extends StatelessWidget {
           children: [
             Icon(icon, color: Theme.of(context).colorScheme.primary),
             const SizedBox(width: 12),
-            Expanded(child: Text(text)),
+            Expanded(child: Text(keepUnits(text))),
           ],
         ),
       );

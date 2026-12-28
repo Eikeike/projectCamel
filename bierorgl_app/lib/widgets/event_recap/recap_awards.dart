@@ -83,7 +83,7 @@ class _AwardCard extends StatelessWidget {
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  describeAward(award),
+                  keepUnits(describeAward(award)),
                   style: theme.textTheme.bodyMedium
                       ?.copyWith(color: cs.onSurfaceVariant),
                 ),

@@ -32,8 +32,8 @@ class RecapNumbers extends StatelessWidget {
           ]),
           const SizedBox(height: 12),
           Text(
-            '$liters in ${formatDuration(recap.totalDurationMS)} reiner '
-            'Trichterzeit. ${inBeerUnits(recap.totalVolumeML)}',
+            keepUnits('$liters in ${formatDuration(recap.totalDurationMS)} '
+                'reiner Trichterzeit. ${inBeerUnits(recap.totalVolumeML)}'),
             textAlign: TextAlign.center,
             style: theme.textTheme.bodyMedium
                 ?.copyWith(color: theme.colorScheme.onSurfaceVariant),

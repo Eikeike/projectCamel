@@ -33,6 +33,16 @@ void main() {
     expect(formatSize(1000), '1.00 L');
   });
 
+  test('numbers stay on one line with their unit', () {
+    String shown(String text) => keepUnits(text).replaceAll('\u00A0', '_');
+    expect(shown('erst 4.18 s, am Ende 5.17 s (0.5 L)'),
+        'erst 4.18_s, am Ende 5.17_s (0.5_L)');
+    expect(shown('0.33 L/s, 20 % und 1:36 min'), '0.33_L/s, 20_% und 1:36_min');
+    expect(shown('04:37 Uhr, 1:03:12 h'), '04:37_Uhr, 1:03:12_h');
+    expect(shown('4 Leute, 3 × 0.5 L, 2 sind da'),
+        '4 Leute, 3 × 0.5_L, 2 sind da');
+  });
+
   test('days and times', () {
     final saturday = DateTime(2026, 6, 20, 4, 37);
     expect(formatWeekday(saturday), 'Samstag');

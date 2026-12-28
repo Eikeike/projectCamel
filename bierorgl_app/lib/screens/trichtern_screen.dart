@@ -477,7 +477,7 @@ class _HeaderSection extends StatelessWidget {
           ),
           const SizedBox(height: 8),
           Text(
-            'Bereit zum Ballern!',
+            'Bereit, wenn du es bist!',
             textAlign: TextAlign.center,
             style: theme.textTheme.bodyLarge
                 ?.copyWith(color: theme.colorScheme.onSurface),

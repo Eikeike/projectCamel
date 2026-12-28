@@ -68,6 +68,12 @@ String formatDuration(num ms) {
 String formatLiters(num ml, {int decimals = 2}) =>
     '${(ml / 1000).toStringAsFixed(decimals)} L';
 
+/// For sentences: [text] with every number on one line with its unit, so
+/// "0.5 L" never breaks before the "L".
+String keepUnits(String text) => text.replaceAllMapped(
+    RegExp(r'(\d) (?=(?:L|L/s|s|min|h|%|Uhr)(?![\w/]))'),
+    (match) => '${match[1]}\u00A0');
+
 /// The name of a beer size, e.g. "0.5 L" or "Kölsch".
 String formatSize(int ml) {
   for (final size in VolumeFilter.sizes) {

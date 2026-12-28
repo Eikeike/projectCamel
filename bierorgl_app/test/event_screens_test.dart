@@ -9,6 +9,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:project_camel/auth/auth_providers.dart';
+import 'package:project_camel/core/formatters.dart';
 import 'package:project_camel/main.dart';
 import 'package:project_camel/models/event.dart';
 import 'package:project_camel/models/event_recap.dart';
@@ -418,7 +419,7 @@ void main() {
       expect(inside(RecapNumbers, '2.8 L'), findsOneWidget);
       expect(inside(RecapNumbers, '6'), findsOneWidget);
       expect(inside(RecapNumbers, '4'), findsOneWidget);
-      expect(find.textContaining('2.8 L in 24 s reiner Trichterzeit'),
+      expect(find.textContaining(keepUnits('2.8 L in 24 s reiner Trichterzeit')),
           findsOneWidget);
 
       expect(find.text('Podium (0.5 L)'), findsOneWidget);
@@ -429,10 +430,10 @@ void main() {
       expect(inside(OwnRecapCard, '3'), findsOneWidget);
       expect(inside(OwnRecapCard, '1.3 L'), findsOneWidget);
       expect(inside(OwnRecapCard, '3.50 s'), findsOneWidget);
-      expect(find.text('Platz 2 von 4 (0.5 L)'), findsOneWidget);
+      expect(find.text(keepUnits('Platz 2 von 4 (0.5 L)')), findsOneWidget);
       expect(
-          find.text('Neue persönliche Bestzeit (0.5 L): '
-              '3.50 s, vorher 3.90 s'),
+          find.text(keepUnits('Neue persönliche Bestzeit (0.5 L): '
+              '3.50 s, vorher 3.90 s')),
           findsOneWidget);
     });
 
@@ -625,9 +626,9 @@ void main() {
 
       expect(find.text('High- und Lowlights'), findsOneWidget);
       expect(find.text('Genießer des Abends'), findsOneWidget);
-      expect(find.text('name-u4 ließ sich 9.00 s Zeit (0.5 L)'),
+      expect(find.text(keepUnits('name-u4 ließ sich 9.00 s Zeit (0.5 L)')),
           findsOneWidget);
-      expect(find.text('name-u5: 1.20 s Pause mitten im Trichter'),
+      expect(find.text(keepUnits('name-u5: 1.20 s Pause mitten im Trichter')),
           findsOneWidget);
       final curve = tester.widget<LineChart>(find.descendant(
           of: find.byType(RecapAwards), matching: find.byType(LineChart)));
