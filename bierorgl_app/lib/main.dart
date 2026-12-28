@@ -54,6 +54,23 @@ void main() async {
 class MyApp extends ConsumerWidget {
   const MyApp({super.key});
 
+  static ThemeData _modernTheme(
+      Color seedColor, Brightness brightness, SuccessColors successColors) {
+    final colorScheme =
+        ColorScheme.fromSeed(seedColor: seedColor, brightness: brightness);
+    return ThemeData(
+      useMaterial3: true,
+      colorScheme: colorScheme,
+      // Same color as the screen, also while scrolled. Without these two
+      // Material tints the bar as soon as content scrolls under it.
+      appBarTheme: AppBarTheme(
+        backgroundColor: colorScheme.surface,
+        scrolledUnderElevation: 0,
+      ),
+      extensions: [successColors],
+    );
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     // Hintergrund-Controller am Leben erhalten
@@ -109,25 +126,10 @@ class MyApp extends ConsumerWidget {
       // =======================================================
       themeMode = themeState.mode;
 
-      // Helles Design (Modern)
-      themeData = ThemeData(
-        useMaterial3: true,
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: themeState.seedColor,
-          brightness: Brightness.light,
-        ),
-        extensions: const [SuccessColors.light],
-      );
-
-      // Dunkles Design (Modern)
-      darkThemeData = ThemeData(
-        useMaterial3: true,
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: themeState.seedColor,
-          brightness: Brightness.dark,
-        ),
-        extensions: const [SuccessColors.dark],
-      );
+      themeData = _modernTheme(
+          themeState.seedColor, Brightness.light, SuccessColors.light);
+      darkThemeData = _modernTheme(
+          themeState.seedColor, Brightness.dark, SuccessColors.dark);
     }
 
     return MaterialApp(

@@ -48,39 +48,42 @@ class EventListTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
 
-    // Background + shape live on the ListTile itself (not a wrapping
-    // Container), so the ink splash is painted on top and clipped to the
-    // rounded corners.
-    return ListTile(
-      onTap: onTap,
-      tileColor: theme.colorScheme.surfaceContainerLow,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-      leading: _ActiveIndicator(isActive: isActive),
-      title: Text(
-        event.name,
+    // Its own Material, not ListTile.tileColor: that is painted on the Material
+    // of the Scaffold, where the list does not clip it, so tiles scrolled out
+    // of the list showed up behind the filters.
+    return Material(
+      color: theme.colorScheme.surfaceContainerLow,
+      borderRadius: BorderRadius.circular(14),
+      clipBehavior: Clip.antiAlias,
+      child: ListTile(
+        onTap: onTap,
+        leading: _ActiveIndicator(isActive: isActive),
+        title: Text(
+          event.name,
           style: theme.textTheme.titleMedium?.copyWith(
-    color: Theme.of(context).colorScheme.onSurface,
-  ),
-
+            color: theme.colorScheme.onSurface,
+          ),
+        ),
+        subtitle: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (event.description != null && event.description!.isNotEmpty)
+              Text(
+                event.description!,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+              ),
+            const SizedBox(height: 4),
+            Text(_formattedDateRange(),
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                )),
+          ],
+        ),
+        trailing: const Icon(Icons.chevron_right),
+        contentPadding:
+            const EdgeInsets.symmetric(horizontal: 16, vertical: 5),
       ),
-      subtitle: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          if (event.description != null && event.description!.isNotEmpty)
-            Text(
-              event.description!,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-            ),
-          const SizedBox(height: 4),
-          Text(_formattedDateRange(),
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
-              )),
-        ],
-      ),
-      trailing: const Icon(Icons.chevron_right),
-      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 5),
     );
   }
 
