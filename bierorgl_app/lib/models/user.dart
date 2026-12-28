@@ -3,6 +3,15 @@ import 'package:flutter/foundation.dart';
 /// Shown for runs whose user account was deleted.
 const deletedUserLabel = 'Gelöschter Nutzer';
 
+/// One version of a user's profile picture. A new picture has a new version.
+typedef AvatarKey = ({String userId, String version});
+
+/// Null if there is no user or no picture.
+AvatarKey? avatarKey(String? userId, String? version) =>
+    userId == null || version == null
+        ? null
+        : (userId: userId, version: version);
+
 /// A real user (synced from the server) or a guest created in the app.
 @immutable
 class User {
@@ -13,6 +22,10 @@ class User {
   final String? bio;
   final bool isGuest;
 
+  /// Set by the server when the profile picture changes, null if there is
+  /// none. The picture itself comes from AvatarStore.
+  final String? avatarVersion;
+
   const User({
     required this.id,
     this.username,
@@ -20,7 +33,10 @@ class User {
     this.lastName,
     this.bio,
     this.isGuest = false,
+    this.avatarVersion,
   });
+
+  AvatarKey? get avatar => avatarKey(id, avatarVersion);
 
   /// How the user is shown in lists. Keep in sync with [userDisplayNameSql].
   /// - real users: their username
@@ -50,10 +66,11 @@ class User {
         lastName: row['lastname'] as String?,
         bio: row['bio'] as String?,
         isGuest: row['isGuest'] == 1,
+        avatarVersion: row['avatarVersion'] as String?,
       );
 
-  /// From a sync-feed payload. The server omits empty names, so a missing
-  /// key means "no name".
+  /// From a sync-feed payload. The server omits empty values, so a missing
+  /// key means "no name" or "no picture".
   factory User.fromServer(Map<String, dynamic> json) => User(
         id: json['id'] as String,
         username: json['username'] as String?,
@@ -61,6 +78,7 @@ class User {
         lastName: json['last_name'] as String?,
         bio: json['bio'] as String?,
         isGuest: json['is_guest'] == true,
+        avatarVersion: json['avatar_version'] as String?,
       );
 
   /// Columns of the local User table (without sync bookkeeping). eMail is
@@ -72,6 +90,7 @@ class User {
         'lastname': lastName,
         'bio': bio,
         'isGuest': isGuest ? 1 : 0,
+        'avatarVersion': avatarVersion,
       };
 }
 

@@ -3,6 +3,7 @@
 import 'package:flutter/material.dart';
 import 'package:project_camel/core/formatters.dart';
 import 'package:project_camel/models/session.dart';
+import 'package:project_camel/widgets/user_avatar.dart';
 
 enum SessionTileInfo {
   volume,
@@ -18,8 +19,6 @@ class SessionListTile extends StatelessWidget {
     this.showAvatar = true,
     this.showEvent = true,
     this.showName = true,
-    this.avatarUrl,
-    this.avatarInitials,
     this.info = const [
       SessionTileInfo.volume,
       SessionTileInfo.date,
@@ -33,8 +32,6 @@ class SessionListTile extends StatelessWidget {
   final bool showAvatar;
   final bool showEvent;
   final bool showName;
-  final String? avatarUrl;
-  final String? avatarInitials;
 
   /// --- Which metadata lines to show under title ---
   final List<SessionTileInfo> info;
@@ -80,7 +77,11 @@ class SessionListTile extends StatelessWidget {
           children: [
             // ---------- Avatar ----------
             if (showAvatar) ...[
-              _buildAvatar(cs, session.userDisplayName),
+              UserAvatar(
+                avatar: session.userAvatar,
+                name: session.userDisplayName,
+                radius: 20,
+              ),
               const SizedBox(width: 12),
             ],
 
@@ -144,25 +145,6 @@ class SessionListTile extends StatelessWidget {
             ),
           ],
         ),
-      ),
-    );
-  }
-
-  Widget _buildAvatar(ColorScheme cs, String? name) {
-    if (!showAvatar) return const SizedBox.shrink();
-
-    if (avatarUrl != null && avatarUrl!.isNotEmpty) {
-      return CircleAvatar(
-        radius: 20,
-        backgroundImage: NetworkImage(avatarUrl!),
-      );
-    }
-
-    return CircleAvatar(
-      radius: 20,
-      backgroundColor: cs.primaryContainer,
-      child: Text(
-        (name != null && name.isNotEmpty ? name[0] : '?').toUpperCase(),
       ),
     );
   }

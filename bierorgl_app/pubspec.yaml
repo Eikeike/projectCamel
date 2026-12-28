@@ -49,6 +49,11 @@ dependencies:
 
   mcumgr_flutter: ^0.10.1
 
+  # Profilbild: auswählen/aufnehmen, zuschneiden, lokal ablegen
+  image_picker: ^1.2.4
+  image_cropper: ^14.1.0
+  path_provider: ^2.1.7
+
 dev_dependencies:
   flutter_test:
     sdk: flutter

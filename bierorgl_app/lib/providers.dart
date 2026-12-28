@@ -1,4 +1,9 @@
+import 'dart:io';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
+import 'package:project_camel/core/environment.dart';
 import 'package:project_camel/models/event.dart';
 import 'package:project_camel/models/leaderboard.dart';
 import 'package:project_camel/models/session.dart';
@@ -8,6 +13,8 @@ import 'package:project_camel/repositories/event_repository.dart';
 import 'package:project_camel/repositories/sesion_repository.dart';
 import 'package:project_camel/repositories/user_repository.dart';
 import 'package:project_camel/services/auto_sync_controller.dart';
+import 'package:project_camel/services/avatar_picker.dart';
+import 'package:project_camel/services/avatar_store.dart';
 import 'package:project_camel/services/database_helper.dart';
 import 'package:project_camel/services/sync_service.dart';
 import 'package:project_camel/auth/auth_providers.dart';
@@ -49,6 +56,28 @@ final userRepositoryProvider = Provider<UserRepository>((ref) {
     onLocalChange: _scheduleSync(ref),
   );
 });
+
+/// --- Profile pictures ---
+
+final avatarPickerProvider = Provider<AvatarPicker>((ref) => AvatarPicker());
+
+final avatarStoreProvider = Provider<AvatarStore>((ref) {
+  return AvatarStore(
+    api: ref.watch(authRepositoryProvider),
+    users: ref.watch(userRepositoryProvider),
+    // The cache folder: the system may clear it, then they load again.
+    directory: () async => Directory(p.join(
+        (await getApplicationCacheDirectory()).path,
+        'avatars${AppEnvironment.storageSuffix}')),
+  );
+});
+
+/// The picture as a local file, downloaded if needed. Failed downloads are
+/// not retried on their own but after the next sync (AutoSyncController).
+final avatarFileProvider = FutureProvider.family<File, AvatarKey>(
+  (ref, avatar) => ref.watch(avatarStoreProvider).file(avatar),
+  retry: (_, __) => null,
+);
 
 /// --- Event ---
 

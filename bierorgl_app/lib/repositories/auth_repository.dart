@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'dart:typed_data';
+
 import 'package:dio/dio.dart';
 import 'package:jwt_decoder/jwt_decoder.dart';
 import 'package:project_camel/auth/token_storage.dart';
@@ -266,6 +268,20 @@ class AuthRepository implements ApiClient {
   @override
   Future<Response> delete(String path, {dynamic data}) {
     return _dio.delete(path, data: data);
+  }
+
+  @override
+  Future<Uint8List> getBytes(String path) async {
+    final response = await _dio.get<List<int>>(path,
+        options: Options(responseType: ResponseType.bytes));
+    return Uint8List.fromList(response.data!);
+  }
+
+  @override
+  Future<Response> putBytes(String path, Uint8List bytes,
+      {required String contentType}) {
+    return _dio.put(path,
+        data: bytes, options: Options(contentType: contentType));
   }
 
   /// True if the stored refresh token is present, decodable and its `exp`

@@ -14,8 +14,10 @@ the trichter-api readme ("Sync rules").
 | Pending/synced bookkeeping shared by Event and Session | `lib/repositories/synced_table.dart` |
 | Push/pull with the server | `lib/services/sync_service.dart` |
 | When a sync runs (debounce, one at a time) | `lib/services/auto_sync_controller.dart` |
+| Profile pictures: upload, download, local files | `lib/services/avatar_store.dart` |
+| Taking/choosing a photo and cropping it | `lib/services/avatar_picker.dart` |
 | How a user is displayed (guest, deleted user) | `User.displayName` / `userDisplayNameSql` in `lib/models/user.dart` |
-| Tests for all of the above | `test/sync_service_test.dart` |
+| Tests for all of the above | `test/sync_service_test.dart`, `test/avatar_test.dart` |
 
 Screens never touch the database directly. They watch StreamProviders in
 `lib/providers.dart`, which re-run their query when a repository announces a
@@ -53,6 +55,18 @@ new cursor.
 A row that still has unsent local changes is not overwritten (deletes from the
 server still win). An entry that can't be parsed is logged and skipped, so it
 can never block the sync for good.
+
+## Profile pictures
+
+The feed only carries a user's `avatar_version`, stored as `User.avatarVersion`
+(no version: no picture). `UserAvatar` shows the file for that version;
+`AvatarStore` downloads it once into the cache folder and deletes files no user
+refers to after each sync. A failed download shows the initial and is tried
+again after the next sync.
+
+Changing one's own picture is the one write that is **not** queued: it goes to
+the server directly and fails when offline. The app sends the section the user
+picked (JPEG, at most 512x512), the server converts it to WebP.
 
 ## Full resync
 

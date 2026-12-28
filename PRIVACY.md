@@ -102,6 +102,10 @@ When creating events, users may optionally provide:
 
 •⁠  ⁠Location information
 
+Users may also optionally provide:
+
+•⁠  ⁠A profile picture. It is visible to all registered users of the App. Metadata contained in the photo, such as the place where it was taken, is removed before the picture is stored. You can replace or remove your picture at any time in your profile, and it is deleted together with your account. Copies may remain in our backups until these are overwritten.
+
 We do not collect additional personal data beyond what is required to operate the App.
 
 ---
@@ -114,6 +118,7 @@ Your data is used solely for:
 •⁠  ⁠Authentication and security  
 •⁠  ⁠Providing core App functionality  
 •⁠  ⁠Displaying user-created events  
+•⁠  ⁠Displaying your profile picture to other users  
 •⁠  ⁠Communication related to your account
 
 ---

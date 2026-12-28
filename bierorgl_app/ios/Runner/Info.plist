@@ -32,10 +32,14 @@
 	<string>Bluetooth is used to find and connect to nearby Bierorgls.</string>
 	<key>NSBluetoothPeripheralUsageDescription</key>
 	<string>Diese App benötigt Bluetooth, um sich mit deiner Bierorgl zu verbinden.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>Die Kamera wird verwendet, um ein Profilbild aufzunehmen.</string>
 	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
 	<string>Location is used to save Trichter Location.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>Location is used to save Trichter Location.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Aus deinen Fotos kannst du ein Profilbild auswählen.</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

@@ -68,6 +68,18 @@ class UserRepository {
         where: 'userID = ?', whereArgs: [userID]);
   }
 
+  /// Records a profile picture change the server has already accepted, so it
+  /// shows right away instead of after the next sync.
+  Future<void> setAvatarVersion(String userID, String? version) async {
+    final db = await _db.database;
+    await db.update('User', {'avatarVersion': version},
+        where: 'userID = ?', whereArgs: [userID]);
+    // Run lists show the picture too.
+    _bus
+      ..add(DbTopic.users)
+      ..add(DbTopic.sessions);
+  }
+
   /// Applies a user from the sync feed.
   Future<void> upsertFromServer(Map<String, dynamic> data, {Batch? batch}) =>
       _db.write(

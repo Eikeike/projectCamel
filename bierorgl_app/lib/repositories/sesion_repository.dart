@@ -13,7 +13,8 @@ import 'package:sqflite/sqflite.dart';
 const _listColumns = '''
   s.sessionID, s.volumeML, s.name, s.description, s.latitude, s.longitude,
   s.startedAt, s.userID, s.eventID, s.durationMS, s.calibrationFactor,
-  e.name AS eventName, $userDisplayNameSql AS userDisplayName''';
+  e.name AS eventName, $userDisplayNameSql AS userDisplayName,
+  u.avatarVersion AS userAvatarVersion''';
 
 const _sessionJoins = '''
   FROM Session s
@@ -147,7 +148,8 @@ class SessionRepository {
     final (:where, :args) = _whereFor(filters);
     final db = await _db.database;
     final rows = await db.rawQuery('''
-      SELECT s.userID, $userDisplayNameSql AS userDisplayName, $value AS value
+      SELECT s.userID, $userDisplayNameSql AS userDisplayName,
+        u.avatarVersion AS userAvatarVersion, $value AS value
       FROM Session s
       JOIN User u ON u.userID = s.userID
       WHERE $where

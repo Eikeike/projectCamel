@@ -22,8 +22,6 @@ class LeaderboardAggregatedTab extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     String title(AggregatedLeaderboardEntry e) =>
         e.userDisplayName ?? 'Unbekannt';
-    String initial(AggregatedLeaderboardEntry e) =>
-        title(e).isNotEmpty ? title(e)[0].toUpperCase() : '?';
     String value(AggregatedLeaderboardEntry e) =>
         LeaderboardFormatter.formatAggregatedValue(e, metric);
 
@@ -35,7 +33,7 @@ class LeaderboardAggregatedTab extends ConsumerWidget {
         getTitle: title,
         getValueText: value,
         getSubtitle: (_) => metric.subtitle,
-        getInitial: initial,
+        getAvatar: (e) => e.userAvatar,
       ),
       item: (entry, rank) => LeaderboardItem<AggregatedLeaderboardEntry>(
         rank: rank,
@@ -43,7 +41,7 @@ class LeaderboardAggregatedTab extends ConsumerWidget {
         getTitle: title,
         getSubtitle: (_) => metric.subtitle,
         getTrailing: value,
-        getInitial: initial,
+        getAvatar: (e) => e.userAvatar,
       ),
     );
   }

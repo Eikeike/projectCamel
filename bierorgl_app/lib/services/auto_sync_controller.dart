@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:project_camel/core/constants.dart';
 import 'package:project_camel/services/sync_service.dart';
 import 'package:project_camel/auth/auth_providers.dart'; // for authControllerProvider
+import 'package:project_camel/providers.dart';
 
 class AutoSyncController {
   final SyncService _syncService;
@@ -54,6 +55,9 @@ class AutoSyncController {
 
     try {
       await _syncService.sync();
+      await _ref.read(avatarStoreProvider).prune();
+      // We are online: try again to load pictures that failed before.
+      _ref.invalidate(avatarFileProvider);
     } on DioException catch (e, s) {
       print("AutoSyncController: sync failed (DioException): $e\n$s");
       // Session teardown on a rejected refresh is handled centrally in

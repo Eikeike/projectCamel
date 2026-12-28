@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import '../../core/formatters.dart';
 import '../../models/session.dart';
+import '../../models/user.dart';
+import '../user_avatar.dart';
 import 'leaderboard_formatters.dart';
 
 /// Generic podium widget for displaying top 3 entries (Session or Aggregated)
@@ -16,8 +18,8 @@ class PodiumWidget<T> extends StatelessWidget {
   /// Function to get subtitle text from entry (small, in podium block)
   final String Function(T) getSubtitle;
 
-  /// Function to get initial character from entry
-  final String Function(T) getInitial;
+  /// Function to get the user's profile picture from entry
+  final AvatarKey? Function(T) getAvatar;
 
   const PodiumWidget({
     super.key,
@@ -25,7 +27,7 @@ class PodiumWidget<T> extends StatelessWidget {
     required this.getTitle,
     required this.getValueText,
     required this.getSubtitle,
-    required this.getInitial,
+    required this.getAvatar,
   });
 
   @override
@@ -50,7 +52,7 @@ class PodiumWidget<T> extends StatelessWidget {
                     getTitle: getTitle,
                     getValueText: getValueText,
                     getSubtitle: getSubtitle,
-                    getInitial: getInitial,
+                    getAvatar: getAvatar,
                   )
                 : const SizedBox(),
           ),
@@ -64,7 +66,7 @@ class PodiumWidget<T> extends StatelessWidget {
                     getTitle: getTitle,
                     getValueText: getValueText,
                     getSubtitle: getSubtitle,
-                    getInitial: getInitial,
+                    getAvatar: getAvatar,
                   )
                 : const SizedBox(),
           ),
@@ -78,7 +80,7 @@ class PodiumWidget<T> extends StatelessWidget {
                     getTitle: getTitle,
                     getValueText: getValueText,
                     getSubtitle: getSubtitle,
-                    getInitial: getInitial,
+                    getAvatar: getAvatar,
                   )
                 : const SizedBox(),
           ),
@@ -95,7 +97,7 @@ class _PodiumItemGeneric<T> extends StatelessWidget {
   final String Function(T) getTitle;
   final String Function(T) getValueText;
   final String Function(T) getSubtitle;
-  final String Function(T) getInitial;
+  final AvatarKey? Function(T) getAvatar;
 
   const _PodiumItemGeneric({
     required this.entry,
@@ -104,7 +106,7 @@ class _PodiumItemGeneric<T> extends StatelessWidget {
     required this.getTitle,
     required this.getValueText,
     required this.getSubtitle,
-    required this.getInitial,
+    required this.getAvatar,
   });
 
   @override
@@ -126,7 +128,6 @@ class _PodiumItemGeneric<T> extends StatelessWidget {
     };
 
     final name = getTitle(entry);
-    final initial = getInitial(entry);
     final valueText = getValueText(entry);
     final subValueText = getSubtitle(entry);
 
@@ -146,15 +147,14 @@ class _PodiumItemGeneric<T> extends StatelessWidget {
               color: cs.surfaceContainerHighest,
               shape: const CircleBorder(),
               elevation: isFirst ? 2 : 0,
-              child: CircleAvatar(
+              child: UserAvatar(
+                avatar: getAvatar(entry),
+                name: name,
                 radius: avatarRadius,
                 backgroundColor: cs.surfaceContainerHighest,
-                child: Text(
-                  initial,
-                  style: theme.textTheme.titleLarge?.copyWith(
-                    fontWeight: FontWeight.w700,
-                    color: cs.onSurfaceVariant,
-                  ),
+                textStyle: theme.textTheme.titleLarge?.copyWith(
+                  fontWeight: FontWeight.w700,
+                  color: cs.onSurfaceVariant,
                 ),
               ),
             ),
@@ -259,10 +259,7 @@ class PodiumSession extends StatelessWidget {
       getTitle: (s) => s.userDisplayName ?? 'Unbekannt',
       getValueText: (s) => formatSeconds(s.durationMS),
       getSubtitle: (s) => LeaderboardFormatter.formatRunsSubtitle(s),
-      getInitial: (s) {
-        final name = s.userDisplayName ?? 'Unbekannt';
-        return name.isNotEmpty ? name[0].toUpperCase() : '?';
-      },
+      getAvatar: (s) => s.userAvatar,
     );
   }
 }

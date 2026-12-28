@@ -13,6 +13,7 @@ import 'package:project_camel/screens/event_edit_screen.dart';
 // import 'package:project_camel/screens/new_session_screen.dart';
 import 'package:project_camel/widgets/map_layers.dart';
 import 'package:project_camel/widgets/pie_chart.dart';
+import 'package:project_camel/widgets/profile_avatar.dart';
 import 'package:project_camel/widgets/section.dart';
 import 'package:project_camel/widgets/session_list.dart';
 import '../auth/auth_providers.dart';
@@ -409,11 +410,10 @@ class _UserInfoHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     final username = user.username ?? 'user';
     final name = user.fullName ?? username;
-    final String initial = name.isNotEmpty ? name[0].toUpperCase() : 'U';
 
     return Column(
       children: [
-        _UserAvatar(initial: initial),
+        ProfileAvatar(user: user, name: name),
         const SizedBox(height: 16),
         Text(
           name,
@@ -430,39 +430,6 @@ class _UserInfoHeader extends StatelessWidget {
               ?.copyWith(color: Theme.of(context).colorScheme.onSurface),
         ),
       ],
-    );
-  }
-}
-
-class _UserAvatar extends StatelessWidget {
-  final String initial;
-  const _UserAvatar({required this.initial});
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Container(
-      width: 100,
-      height: 100,
-      decoration: BoxDecoration(
-        color: theme.colorScheme.primaryContainer,
-        shape: BoxShape.circle,
-        boxShadow: [
-          BoxShadow(
-            color: theme.colorScheme.primaryContainer.withOpacity(0.4),
-            blurRadius: 20,
-            offset: const Offset(0, 10),
-          )
-        ],
-      ),
-      alignment: Alignment.center,
-      child: Text(
-        initial.toUpperCase(),
-        style: theme.textTheme.displayMedium?.copyWith(
-          fontWeight: FontWeight.bold,
-          color: theme.colorScheme.onPrimaryContainer,
-        ),
-      ),
     );
   }
 }

@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 import 'volume_filter.dart';
+import 'package:project_camel/models/user.dart';
 
 enum LeaderboardSort {
   fastest('Schnellste zuerst'),
@@ -95,6 +96,7 @@ class AggregatedLeaderboardEntry {
 
   /// See User.displayName.
   final String? userDisplayName;
+  final String? userAvatarVersion;
   final num value;
   final int rank;
 
@@ -103,14 +105,20 @@ class AggregatedLeaderboardEntry {
     required this.value,
     required this.rank,
     this.userDisplayName,
+    this.userAvatarVersion,
   });
 
-  /// From a row with the columns `userID`, `userDisplayName`, `value`.
+  /// The user's profile picture, if they have one.
+  AvatarKey? get userAvatar => avatarKey(userId, userAvatarVersion);
+
+  /// From a row with the columns `userID`, `userDisplayName`,
+  /// `userAvatarVersion`, `value`.
   factory AggregatedLeaderboardEntry.fromDb(Map<String, dynamic> row,
           {required int rank}) =>
       AggregatedLeaderboardEntry(
         userId: (row['userID'] ?? '').toString(),
         userDisplayName: row['userDisplayName'] as String?,
+        userAvatarVersion: row['userAvatarVersion'] as String?,
         value: (row['value'] as num?) ?? 0,
         rank: rank,
       );

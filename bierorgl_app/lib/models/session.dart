@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
+import 'package:project_camel/models/user.dart';
 
 @immutable
 class Session {
@@ -25,6 +26,7 @@ class Session {
   // Only filled by queries that join the User/Event tables.
   /// How to show the user, see User.displayName.
   final String? userDisplayName;
+  final String? userAvatarVersion;
   final String? eventName;
 
   const Session({
@@ -41,8 +43,12 @@ class Session {
     this.valuesJSON,
     this.calibrationFactor,
     this.userDisplayName,
+    this.userAvatarVersion,
     this.eventName,
   });
+
+  /// The profile picture of the user, if they have one.
+  AvatarKey? get userAvatar => avatarKey(userID, userAvatarVersion);
 
   double get volumeLiters => volumeML / 1000.0;
 
@@ -63,8 +69,8 @@ class Session {
     }
   }
 
-  /// From a local Session row. Join columns (`userDisplayName`, `eventName`)
-  /// are read when the query selected them.
+  /// From a local Session row. Join columns (`userDisplayName`,
+  /// `userAvatarVersion`, `eventName`) are read when the query selected them.
   factory Session.fromDb(Map<String, dynamic> row) {
     return Session(
       id: row['sessionID'] as String,
@@ -80,6 +86,7 @@ class Session {
       valuesJSON: row['valuesJSON']?.toString(),
       calibrationFactor: (row['calibrationFactor'] as num?)?.toInt(),
       userDisplayName: row['userDisplayName'] as String?,
+      userAvatarVersion: row['userAvatarVersion'] as String?,
       eventName: row['eventName'] as String?,
     );
   }

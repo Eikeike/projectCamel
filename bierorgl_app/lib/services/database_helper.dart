@@ -21,7 +21,7 @@ class DatabaseHelper {
   @visibleForTesting
   DatabaseHelper.forTesting(String path) : this._(path);
 
-  static const schemaVersion = 5;
+  static const schemaVersion = 6;
 
   final String? _path;
   Database? _database;
@@ -92,6 +92,7 @@ class DatabaseHelper {
         eMail TEXT,
         bio TEXT,
         isGuest INTEGER NOT NULL DEFAULT 0,
+        avatarVersion TEXT,
         localDeletedAt TEXT,
         syncStatus TEXT
       )

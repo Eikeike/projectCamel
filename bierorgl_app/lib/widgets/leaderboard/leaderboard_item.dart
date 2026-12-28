@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import '../../core/formatters.dart';
 import '../../models/session.dart';
+import '../../models/user.dart';
+import '../user_avatar.dart';
 import 'leaderboard_formatters.dart';
 
 /// Generic leaderboard item widget for ranked entries (Session or Aggregated)
@@ -11,7 +13,7 @@ class LeaderboardItem<T> extends StatelessWidget {
   final String Function(T) getTitle;
   final String Function(T) getSubtitle;
   final String Function(T) getTrailing;
-  final String Function(T) getInitial;
+  final AvatarKey? Function(T) getAvatar;
   final void Function(T entry)? onTap;
 
   const LeaderboardItem({
@@ -21,7 +23,7 @@ class LeaderboardItem<T> extends StatelessWidget {
     required this.getTitle,
     required this.getSubtitle,
     required this.getTrailing,
-    required this.getInitial,
+    required this.getAvatar,
     this.onTap,
   });
 
@@ -31,7 +33,6 @@ class LeaderboardItem<T> extends StatelessWidget {
     final colorScheme = theme.colorScheme;
 
     final name = getTitle(entry);
-    final initial = getInitial(entry);
 
     return ListTile(
       contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 0),
@@ -50,15 +51,13 @@ class LeaderboardItem<T> extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 8),
-          CircleAvatar(
+          UserAvatar(
+            avatar: getAvatar(entry),
+            name: name,
             radius: 18,
-            backgroundColor: colorScheme.primaryContainer,
-            child: Text(
-              initial,
-              style: theme.textTheme.labelLarge?.copyWith(
-                color: colorScheme.onPrimaryContainer,
-                fontWeight: FontWeight.bold,
-              ),
+            textStyle: theme.textTheme.labelLarge?.copyWith(
+              color: colorScheme.onPrimaryContainer,
+              fontWeight: FontWeight.bold,
             ),
           ),
         ],
@@ -108,10 +107,7 @@ class LeaderboardItemSession extends StatelessWidget {
       getTitle: (s) => s.userDisplayName ?? 'Unbekannt',
       getSubtitle: (s) => LeaderboardFormatter.formatRunsSubtitle(s),
       getTrailing: (s) => formatSeconds(s.durationMS),
-      getInitial: (s) {
-        final name = s.userDisplayName ?? 'Unbekannt';
-        return name.isNotEmpty ? name[0].toUpperCase() : '?';
-      },
+      getAvatar: (s) => s.userAvatar,
     );
   }
 }

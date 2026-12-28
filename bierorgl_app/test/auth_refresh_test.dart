@@ -74,7 +74,47 @@ DioException timeout(RequestOptions o) =>
   return (repo: repo, storage: storage, expired: expired);
 }
 
+/// Records the request bodies; the first request gets a 401.
+class _UploadAdapter implements HttpClientAdapter {
+  final bodies = <List<int>>[];
+  final contentTypes = <Object?>[];
+
+  @override
+  Future<ResponseBody> fetch(RequestOptions options, Stream<Uint8List>? body,
+      Future<void>? _) async {
+    bodies.add([await for (final chunk in body!) ...chunk]);
+    contentTypes.add(options.headers[Headers.contentTypeHeader]);
+    return options.headers['Authorization'] == 'Bearer new-access'
+        ? json(200, {'avatar_version': 'v1'})
+        : json(401, {'detail': 'token expired'});
+  }
+
+  @override
+  void close({bool force = false}) {}
+}
+
 void main() {
+  test('an upload is sent again in full after a token refresh', () async {
+    final adapter = _UploadAdapter();
+    final repo = AuthRepository(
+      storage: MemoryStorage(
+          {'access_token': 'old-access', 'refresh_token': 'old-refresh'}),
+      dio: Dio(BaseOptions(baseUrl: 'http://test'))
+        ..httpClientAdapter = adapter,
+      authDio: Dio(BaseOptions(baseUrl: 'http://test'))
+        ..httpClientAdapter = FakeAdapter((o) async =>
+            json(200, {'access': 'new-access', 'refresh': 'new-refresh'})),
+    );
+    final image = Uint8List.fromList(List.generate(3000, (i) => i % 256));
+
+    final response = await repo.putBytes('/api/users/u1/avatar/', image,
+        contentType: 'image/jpeg');
+
+    expect(response.data, {'avatar_version': 'v1'});
+    expect(adapter.bodies, [image, image]);
+    expect(adapter.contentTypes, ['image/jpeg', 'image/jpeg']);
+  });
+
   test('(a) refresh answered 401 -> tokens cleared, session expired once',
       () async {
     final t = build((o) async => json(401, {'detail': 'blacklisted'}));

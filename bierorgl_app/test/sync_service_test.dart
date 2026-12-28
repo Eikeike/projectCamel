@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -48,6 +49,13 @@ class FakeApi implements ApiClient {
   @override
   Future<Response> delete(String path, {dynamic data}) =>
       _call('DELETE', path, data: data);
+  @override
+  Future<Uint8List> getBytes(String path) async =>
+      (await _call('GET', path)).data as Uint8List;
+  @override
+  Future<Response> putBytes(String path, Uint8List bytes,
+          {required String contentType}) =>
+      _call('PUT', path, data: bytes);
 }
 
 DioException httpError(int status, String path) => DioException(
