@@ -1,6 +1,6 @@
 # project_camel
 
-An App for excessive funnel-drinking
+An app that measures how fast a funnel empties
 
 ## Secrets / API keys
 
