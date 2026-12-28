@@ -1,10 +1,12 @@
 import 'dart:io';
 
+import 'package:flutter/widgets.dart' show AppLifecycleListener;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:project_camel/core/environment.dart';
 import 'package:project_camel/models/event.dart';
+import 'package:project_camel/models/event_recap.dart';
 import 'package:project_camel/models/leaderboard.dart';
 import 'package:project_camel/models/session.dart';
 import 'package:project_camel/models/user.dart';
@@ -16,6 +18,7 @@ import 'package:project_camel/services/auto_sync_controller.dart';
 import 'package:project_camel/services/avatar_picker.dart';
 import 'package:project_camel/services/avatar_store.dart';
 import 'package:project_camel/services/database_helper.dart';
+import 'package:project_camel/services/event_recap_service.dart';
 import 'package:project_camel/services/sync_service.dart';
 import 'package:project_camel/auth/auth_providers.dart';
 
@@ -167,6 +170,65 @@ final sessionsByEventIDProvider =
     bus: bus.stream,
     topic: DbTopic.sessions,
     query: () => repo.getSessionsByEventID(eventID),
+  );
+});
+
+/// When the last run of each event was. Decides whether it is still running.
+final lastRunPerEventProvider = StreamProvider<Map<String, DateTime>>((ref) {
+  final repo = ref.watch(sessionRepositoryProvider);
+  final bus = ref.watch(dbChangeBusProvider);
+
+  return watchQuery(
+    bus: bus.stream,
+    topic: DbTopic.sessions,
+    query: repo.getLastRunPerEvent,
+  );
+});
+
+// --- Event recap ---
+
+/// The recap of an event, and the part of the logged-in user if they have a
+/// run there. Null if the event is gone.
+final eventRecapProvider = StreamProvider.autoDispose
+    .family<({EventRecap recap, OwnRecap? own})?, String>((ref, eventID) {
+  final eventRepo = ref.watch(eventRepositoryProvider);
+  final sessionRepo = ref.watch(sessionRepositoryProvider);
+  final bus = ref.watch(dbChangeBusProvider);
+  final userID = ref.watch(authControllerProvider.select((s) => s.userId));
+
+  // It depends on the time too: an event left open at night is over in the
+  // morning. For the same reason it is not kept when the screen is closed.
+  final lifecycle = AppLifecycleListener(onResume: ref.invalidateSelf);
+  ref.onDispose(lifecycle.dispose);
+
+  return watchQueryMulti(
+    bus: bus.stream,
+    topics: {DbTopic.events, DbTopic.sessions, DbTopic.users},
+    query: () async {
+      final event = await eventRepo.getEventById(eventID);
+      if (event == null) return null;
+      final runs = await sessionRepo.getEventRunsWithValues(eventID);
+      final earlierRuns = runs.isEmpty
+          ? const <Session>[]
+          : await sessionRepo.getRunsBefore(
+              runs.first.startedAt,
+              userIDs: {
+                for (final run in runs)
+                  if (run.userID case final id?) id,
+              },
+            );
+      return (
+        recap: EventRecapService.calculate(
+            event: event,
+            runs: runs,
+            earlierRuns: earlierRuns,
+            now: DateTime.now()),
+        own: userID == null
+            ? null
+            : EventRecapService.own(
+                userID: userID, runs: runs, earlierRuns: earlierRuns),
+      );
+    },
   );
 });
 

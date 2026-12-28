@@ -60,7 +60,7 @@ class _SessionScreenState extends ConsumerState<SessionScreen> {
   double get _effectiveCalibrationFactor =>
       widget.session?.calibrationFactor?.toDouble() ??
       widget.calibrationFactor ??
-      200.0;
+      SessionCalculatorService.defaultCalibrationFactor;
 
   @override
   void initState() {

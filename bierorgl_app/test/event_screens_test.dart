@@ -1,19 +1,42 @@
-import 'dart:typed_data';
+import 'dart:async';
 
+import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:latlong2/latlong.dart';
 import 'package:project_camel/auth/auth_providers.dart';
 import 'package:project_camel/main.dart';
 import 'package:project_camel/models/event.dart';
+import 'package:project_camel/models/event_recap.dart';
+import 'package:project_camel/models/session.dart';
+import 'package:project_camel/models/user.dart';
 import 'package:project_camel/providers.dart';
+import 'package:project_camel/repositories/event_repository.dart';
+import 'package:project_camel/repositories/sesion_repository.dart';
+import 'package:project_camel/screens/event_detail_screen.dart';
+import 'package:project_camel/screens/event_edit_screen.dart';
+import 'package:project_camel/screens/new_session_screen.dart';
 import 'package:project_camel/services/auto_sync_controller.dart';
+import 'package:project_camel/services/database_helper.dart';
+import 'package:project_camel/services/session_state_provider.dart';
 import 'package:project_camel/services/trichter_connection_service.dart';
 import 'package:project_camel/services/trichter_data_handler.dart';
 import 'package:project_camel/services/trichter_scanner_service.dart';
+import 'package:project_camel/theme/success_colors.dart';
 import 'package:project_camel/theme/theme_provider.dart';
+import 'package:project_camel/widgets/event_recap/own_recap_card.dart';
+import 'package:project_camel/widgets/event_recap/recap_awards.dart';
+import 'package:project_camel/widgets/event_recap/recap_numbers.dart';
+import 'package:project_camel/widgets/event_recap/recap_podium.dart';
+import 'package:project_camel/widgets/event_recap/recap_timeline.dart';
+import 'package:project_camel/widgets/leaderboard/podium_widget.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+import 'sync_service_test.dart' show localSession;
 
 class _NoSync implements AutoSyncController {
   @override
@@ -21,8 +44,105 @@ class _NoSync implements AutoSyncController {
 }
 
 class _LoggedIn extends AuthController {
+  _LoggedIn({this.isAdmin = false});
+
+  final bool isAdmin;
+
   @override
-  AuthState build() => const AuthState(isLoading: false, userId: 'u1');
+  AuthState build() =>
+      AuthState(isLoading: false, userId: 'u1', isAdmin: isAdmin);
+}
+
+/// Events in memory. Announces changes like the real repository, so the real
+/// providers can watch it.
+class _Events implements EventRepository {
+  final rows = <String, Event>{};
+  late StreamController<DbTopic> bus;
+
+  void put(Event event) {
+    rows[event.id] = event;
+    bus.add(DbTopic.events);
+  }
+
+  void remove(String id) {
+    rows.remove(id);
+    bus.add(DbTopic.events);
+  }
+
+  @override
+  Future<List<Event>> getAllEvents() async => rows.values.toList();
+
+  @override
+  Future<Event?> getEventById(String id) async => rows[id];
+
+  @override
+  Future<List<EventStats>> getTopEventsByUser(String userId,
+          {int limit = 3}) async =>
+      [
+        for (final event in rows.values.take(limit))
+          EventStats(
+              eventId: event.id,
+              eventName: event.name,
+              sessionCount: 2,
+              totalVolumeML: 1000),
+      ];
+
+  @override
+  Future<void> saveEventForSync(Event event) async => put(event);
+
+  @override
+  Future<void> markEventAsDeleted(String eventID) async => remove(eventID);
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+/// The same runs for every event and user.
+class _Runs implements SessionRepository {
+  _Runs(this.runs, this.earlierRuns);
+
+  final List<Session> runs;
+  final List<Session> earlierRuns;
+
+  /// Makes the recap fail.
+  bool isBroken = false;
+
+  /// How often a recap was calculated.
+  int recaps = 0;
+
+  @override
+  Future<List<Session>> getEventRunsWithValues(String eventID) async {
+    recaps++;
+    return isBroken ? throw StateError('broken') : runs;
+  }
+
+  @override
+  Future<List<Session>> getRunsBefore(DateTime time,
+          {required Set<String> userIDs}) async =>
+      earlierRuns;
+
+  @override
+  Future<Map<String, DateTime>> getLastRunPerEvent() async => const {};
+
+  @override
+  Future<List<Session>> getSessionsByEventID(String eventID) async => runs;
+
+  @override
+  Future<List<Session>> getSessionsByUserID(String userID) async => runs;
+
+  @override
+  Future<Session?> getSessionById(String id) async =>
+      runs.firstWhere((run) => run.id == id);
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+/// The form of [SessionScreen], without loading users and events.
+class _FakeRunForm extends SessionStateNotifier {
+  @override
+  Future<void> init(
+      {required int volumeML, String? userID, String? eventID}) async {}
 }
 
 class _FakeConnection extends TrichterConnectionService {
@@ -53,13 +173,26 @@ Future<Uint8List> _pixelsAbove(WidgetTester tester, double height) async {
   }))!;
 }
 
-/// The real app with its theme, on the Events tab.
-Future<void> _openEvents(WidgetTester tester, ThemeMode mode) async {
+/// The real app with its theme, on the tab called [tab].
+Future<_Events> _openApp(
+  WidgetTester tester, {
+  required List<Event> events,
+  List<Session> runs = const [],
+  List<Session> earlierRuns = const [],
+  bool isRecapBroken = false,
+  bool isAdmin = false,
+  ThemeMode mode = ThemeMode.light,
+  String tab = 'Events',
+}) async {
   tester.view.physicalSize = const Size(400, 800);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   SharedPreferences.setMockInitialValues({'theme_mode': mode.toString()});
   final prefs = await SharedPreferences.getInstance();
+  final repo = _Events();
+  for (final event in events) {
+    repo.rows[event.id] = event;
+  }
 
   await tester.pumpWidget(RepaintBoundary(
     key: const Key('screen'),
@@ -67,64 +200,557 @@ Future<void> _openEvents(WidgetTester tester, ThemeMode mode) async {
       overrides: [
         sharedPreferencesProvider.overrideWithValue(prefs),
         autoSyncControllerProvider.overrideWithValue(_NoSync()),
-        authControllerProvider.overrideWith(_LoggedIn.new),
+        authControllerProvider.overrideWith(() => _LoggedIn(isAdmin: isAdmin)),
         trichterConnectionProvider.overrideWith(_FakeConnection.new),
         trichterScanProvider.overrideWith(_FakeScanner.new),
         trichterDataHandlerProvider.overrideWith(_FakeData.new),
         usersProvider.overrideWith((ref) => Stream.value([])),
-        sessionsByEventIDProvider.overrideWith((ref, id) => Stream.value([])),
-        allEventsProvider.overrideWith((ref) => Stream.value([
-              for (var i = 0; i < 20; i++)
-                Event(
-                  id: '$i',
-                  name: 'Event $i',
-                  dateFrom: DateTime(2026, 1, 20 - i),
-                ),
-            ])),
+        userByIdProvider.overrideWith(
+            (ref, id) => Stream.value(User(id: id, username: 'tim'))),
+        sessionRepositoryProvider.overrideWithValue(
+            _Runs(runs, earlierRuns)..isBroken = isRecapBroken),
+        sessionStateProvider.overrideWith(_FakeRunForm.new),
+        eventRepositoryProvider.overrideWith(
+            (ref) => repo..bus = ref.watch(dbChangeBusProvider)),
       ],
       child: const MyApp(),
     ),
   ));
   await tester.pump();
   await tester.tap(find.descendant(
-      of: find.byType(NavigationBar), matching: find.text('Events')));
+      of: find.byType(NavigationBar), matching: find.text(tab)));
+  await tester.pumpAndSettle();
+  return repo;
+}
+
+Future<void> _tap(WidgetTester tester, Finder finder) async {
+  await tester.ensureVisible(finder);
+  await tester.pumpAndSettle();
+  await tester.tap(finder);
   await tester.pumpAndSettle();
 }
 
+final _nameField = find.widgetWithText(TextField, 'Event Name');
+final _pencil = find.byTooltip('Bearbeiten');
+
+/// Created by the logged-in user.
+final _kirmes = Event(
+  id: 'e1',
+  name: 'Kirmes',
+  description: 'Hinter dem Autoscooter',
+  dateFrom: DateTime(2026, 6, 19, 12),
+  dateTo: DateTime(2026, 6, 21, 12),
+  latitude: 53.5,
+  longitude: 10,
+  createdBy: 'u1',
+);
+
+/// A run at the Kirmes, on Friday unless [day] says otherwise.
+Session _run(String user, int durationMS,
+        {int day = 19,
+        int hour = 22,
+        int minute = 0,
+        int size = 500,
+        String? values}) =>
+    Session(
+      id: '$user-$durationMS-$day-$hour-$minute',
+      name: 'Lauf',
+      volumeML: size,
+      startedAt: DateTime(2026, 6, day, hour, minute),
+      userID: user,
+      userDisplayName: 'name-$user',
+      durationMS: durationMS,
+      valuesJSON: values,
+    );
+
 void main() {
-  for (final mode in [ThemeMode.light, ThemeMode.dark]) {
-    testWidgets('scrolling the events changes nothing above the list ($mode)',
+  group('colors', () {
+    final events = [
+      for (var i = 0; i < 20; i++)
+        Event(
+          id: '$i',
+          name: 'Event $i',
+          dateFrom: DateTime(2026, 1, 20 - i),
+          latitude: 53.5,
+          longitude: 10,
+        ),
+    ];
+
+    for (final mode in [ThemeMode.light, ThemeMode.dark]) {
+      testWidgets('scrolling the events changes nothing above the list ($mode)',
+          (tester) async {
+        await _openApp(tester, events: events, mode: mode);
+        final list = find.ancestor(
+            of: find.text('Event 0'), matching: find.byType(ListView));
+        final listTop = tester.getTopLeft(list).dy;
+        final before = await _pixelsAbove(tester, listTop);
+
+        // Half of the first tile is now above the edge of the list.
+        await tester.drag(list, const Offset(0, -60));
+        await tester.pumpAndSettle();
+
+        expect(tester.getTopLeft(find.text('Event 0')).dy, lessThan(listTop));
+        expect(await _pixelsAbove(tester, listTop), before);
+      });
+
+      testWidgets('the bar of an event keeps its color while scrolled ($mode)',
+          (tester) async {
+        await _openApp(tester,
+            events: events,
+            runs: [for (var i = 0; i < 20; i++) localSession('r$i')],
+            mode: mode);
+        await tester.tap(find.text('Event 0'));
+        await tester.pumpAndSettle();
+        final barHeight = tester.getSize(find.byType(AppBar)).height;
+        final before = await _pixelsAbove(tester, barHeight);
+
+        final titleTop = tester.getTopLeft(find.text('Veranstaltungsort')).dy;
+        await tester.drag(
+            find.byType(CustomScrollView), const Offset(0, -100));
+        await tester.pumpAndSettle();
+
+        expect(tester.getTopLeft(find.text('Veranstaltungsort')).dy,
+            lessThan(titleTop));
+        expect(await _pixelsAbove(tester, barHeight), before);
+      });
+    }
+  });
+
+  group('details', () {
+    testWidgets('show the event and its runs, a tap opens the run',
         (tester) async {
-      await _openEvents(tester, mode);
-      final list = find.ancestor(
-          of: find.text('Event 0'), matching: find.byType(ListView));
-      final listTop = tester.getTopLeft(list).dy;
-      final before = await _pixelsAbove(tester, listTop);
+      await _openApp(tester,
+          events: [_kirmes], runs: [localSession('r', name: 'Der Erste')]);
+      await _tap(tester, find.text('Kirmes'));
 
-      // Half of the first tile is now above the edge of the list.
-      await tester.drag(list, const Offset(0, -60));
+      expect(find.text('Kirmes'), findsOneWidget);
+      expect(find.text('19.06.2026 – 21.06.2026'), findsOneWidget);
+      expect(find.text('Hinter dem Autoscooter'), findsOneWidget);
+      expect(find.byType(FlutterMap), findsOneWidget);
+      expect(find.byType(TextField), findsNothing);
+
+      // The wide test font doesn't fit the run's screen at phone width.
+      tester.view.physicalSize = const Size(1000, 1600);
       await tester.pumpAndSettle();
-
-      expect(tester.getTopLeft(find.text('Event 0')).dy, lessThan(listTop));
-      expect(await _pixelsAbove(tester, listTop), before);
+      await _tap(tester, find.text('Der Erste'));
+      expect(find.byType(SessionScreen), findsOneWidget);
     });
 
-    testWidgets('the bar of an event keeps its color while scrolled ($mode)',
-        (tester) async {
-      await _openEvents(tester, mode);
-      await tester.tap(find.text('Event 0'));
-      await tester.pumpAndSettle();
-      final barHeight = tester.getSize(find.byType(AppBar)).height;
-      final before = await _pixelsAbove(tester, barHeight);
+    testWidgets('without a place, dates and runs', (tester) async {
+      await _openApp(tester, events: [const Event(id: 'e', name: 'Leer')]);
+      await _tap(tester, find.text('Leer'));
 
-      final titleTop = tester.getTopLeft(find.text('Veranstaltungsort')).dy;
-      await tester.drag(
-          find.byType(CustomScrollView), const Offset(0, -100));
-      await tester.pumpAndSettle();
-
-      expect(tester.getTopLeft(find.text('Veranstaltungsort')).dy,
-          lessThan(titleTop));
-      expect(await _pixelsAbove(tester, barHeight), before);
+      expect(find.byType(EventDetailScreen), findsOneWidget);
+      expect(find.byType(FlutterMap), findsNothing);
+      expect(find.text('Veranstaltungsort'), findsNothing);
+      expect(find.text('Noch keine Trichterungen'), findsOneWidget);
     });
-  }
+
+    testWidgets('open from the profile', (tester) async {
+      await _openApp(tester, events: [_kirmes], tab: 'Profil');
+      await _tap(tester, find.text('Kirmes'));
+      expect(find.byType(EventDetailScreen), findsOneWidget);
+
+      await _tap(tester, _pencil);
+      await _tap(tester, find.text('Löschen'));
+      await _tap(tester, find.text('Löschen').last);
+
+      expect(find.byType(EventDetailScreen), findsNothing);
+      expect(find.text('Meistgetrichtert'), findsOneWidget);
+    });
+
+    testWidgets('follow synced changes', (tester) async {
+      final repo = await _openApp(tester, events: [_kirmes]);
+      await _tap(tester, find.text('Kirmes'));
+
+      repo.put(const Event(
+          id: 'e1', name: 'Dorffest', latitude: 48.1, longitude: 11.5));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Dorffest'), findsOneWidget);
+      expect(find.text('Kirmes'), findsNothing);
+      final camera = MapCamera.of(tester.element(find.byType(MarkerLayer)));
+      expect(camera.center, const LatLng(48.1, 11.5));
+      expect(_pencil, findsNothing); // no longer the creator
+
+      repo.remove('e1');
+      await tester.pumpAndSettle();
+      expect(find.text('Dieses Event gibt es nicht mehr'), findsOneWidget);
+    });
+
+    for (final (who, createdBy, isAdmin, visible) in [
+      ('the creator', 'u1', false, true),
+      ('someone else', 'u2', false, false),
+      ('anyone, if the creator is unknown', null, false, false),
+      ('an admin', 'u2', true, true),
+    ]) {
+      testWidgets('the pencil is ${visible ? 'shown to' : 'hidden from'} $who',
+          (tester) async {
+        await _openApp(tester,
+            events: [Event(id: 'e', name: 'Fest', createdBy: createdBy)],
+            isAdmin: isAdmin);
+        await _tap(tester, find.text('Fest'));
+
+        expect(find.byType(EventDetailScreen), findsOneWidget);
+        expect(_pencil, visible ? findsOneWidget : findsNothing);
+      });
+    }
+  });
+
+  group('recap', () {
+    Finder inside(Type section, String text) =>
+        find.descendant(of: find.byType(section), matching: find.text(text));
+
+    testWidgets('of a finished event', (tester) async {
+      await _openApp(tester, events: [
+        _kirmes
+      ], runs: [
+        _run('u1', 3500), _run('u1', 4000), _run('u2', 3000),
+        _run('u3', 5000), _run('u4', 6000),
+        _run('u1', 2000, size: 330),
+      ], earlierRuns: [
+        _run('u1', 3900, day: 1),
+      ]);
+      await _tap(tester, find.text('Kirmes'));
+
+      expect(find.text('Zwischenstand'), findsNothing);
+      expect(inside(RecapNumbers, '2.8 L'), findsOneWidget);
+      expect(inside(RecapNumbers, '6'), findsOneWidget);
+      expect(inside(RecapNumbers, '4'), findsOneWidget);
+      expect(find.textContaining('2.8 L in 24 s reiner Trichterzeit'),
+          findsOneWidget);
+
+      expect(find.text('Podium (0.5 L)'), findsOneWidget);
+      final podium = tester.widget<PodiumSession>(find.byType(PodiumSession));
+      expect(podium.entries.map((r) => r.userID), ['u2', 'u1', 'u3']);
+
+      expect(find.text('Dein Abend'), findsOneWidget);
+      expect(inside(OwnRecapCard, '3'), findsOneWidget);
+      expect(inside(OwnRecapCard, '1.3 L'), findsOneWidget);
+      expect(inside(OwnRecapCard, '3.50 s'), findsOneWidget);
+      expect(find.text('Platz 2 von 4 (0.5 L)'), findsOneWidget);
+      expect(
+          find.text('Neue persönliche Bestzeit (0.5 L): '
+              '3.50 s, vorher 3.90 s'),
+          findsOneWidget);
+    });
+
+    testWidgets('of several days, without an own run', (tester) async {
+      await _openApp(tester,
+          events: [_kirmes], runs: [_run('u2', 3000), _run('u3', 3000, day: 20)]);
+      await _tap(tester, find.text('Kirmes'));
+
+      expect(find.byType(RecapPodium), findsOneWidget);
+      expect(find.byType(OwnRecapCard), findsNothing);
+    });
+
+    testWidgets('calls several days an event, not an evening', (tester) async {
+      await _openApp(tester,
+          events: [_kirmes], runs: [_run('u1', 3000), _run('u1', 3000, day: 20)]);
+      await _tap(tester, find.text('Kirmes'));
+
+      expect(find.text('Dein Event'), findsOneWidget);
+      // The only one: no place worth mentioning.
+      expect(find.textContaining('Platz 1'), findsNothing);
+    });
+
+    testWidgets('only of runs by deleted accounts', (tester) async {
+      await _openApp(tester, events: [
+        _kirmes
+      ], runs: [
+        for (var i = 0; i < 6; i++) localSession('r$i', userID: null),
+      ]);
+      await _tap(tester, find.text('Kirmes'));
+
+      expect(find.byType(RecapNumbers), findsOneWidget);
+      expect(find.byType(RecapPodium), findsNothing);
+    });
+
+    testWidgets('of a running and an upcoming event', (tester) async {
+      final now = DateTime.now();
+      await _openApp(tester, events: [
+        Event(
+          id: 'now',
+          name: 'Läuft',
+          dateFrom: now.subtract(const Duration(days: 2)),
+          dateTo: now.add(const Duration(days: 2)),
+        ),
+        Event(
+          id: 'soon',
+          name: 'Kommt',
+          dateFrom: now.add(const Duration(days: 9)),
+          latitude: 53.5,
+          longitude: 10,
+        ),
+      ]);
+      // Only the running one has a green dot.
+      final dots = tester
+          .widgetList<Container>(find.descendant(
+              of: find.byType(ListView), matching: find.byType(Container)))
+          .map((c) => c.decoration)
+          .whereType<BoxDecoration>()
+          .where((d) => d.color == SuccessColors.light.success);
+      expect(dots, hasLength(1));
+
+      await _tap(tester, find.text('Läuft'));
+      expect(find.text('Zwischenstand'), findsOneWidget);
+      await _tap(tester, find.byType(BackButton));
+
+      await _tap(tester, find.text('Kommt'));
+      expect(find.text('Zwischenstand'), findsNothing);
+      expect(find.byType(RecapNumbers), findsNothing);
+      expect(find.byType(RecapPodium), findsNothing);
+      expect(find.byType(OwnRecapCard), findsNothing);
+      expect(find.byType(FlutterMap), findsOneWidget);
+      expect(find.text('Noch keine Trichterungen'), findsOneWidget);
+    });
+
+    testWidgets('has awards, the pause with a curve', (tester) async {
+      await _openApp(tester, events: [
+        _kirmes
+      ], runs: [
+        _run('u1', 3000), _run('u2', 4000), _run('u3', 5000),
+        _run('u4', 9000),
+        _run('u5', 6000, values: '[100,200,300,1500,1600,1700,1800]'),
+      ]);
+      await _tap(tester, find.text('Kirmes'));
+
+      expect(find.text('High- und Lowlights'), findsOneWidget);
+      expect(find.text('Genießer des Abends'), findsOneWidget);
+      expect(find.text('name-u4 ließ sich 9.00 s Zeit (0.5 L)'),
+          findsOneWidget);
+      expect(find.text('name-u5: 1.20 s Pause mitten im Trichter'),
+          findsOneWidget);
+      final curve = tester.widget<LineChart>(find.descendant(
+          of: find.byType(RecapAwards), matching: find.byType(LineChart)));
+      final pause =
+          curve.data.rangeAnnotations.verticalRangeAnnotations.single;
+      expect((pause.x1, pause.x2), (300, 1500));
+    });
+
+    testWidgets('has no awards and timeline with four runs', (tester) async {
+      await _openApp(tester, events: [
+        _kirmes
+      ], runs: [
+        for (var i = 1; i <= 4; i++) _run('u$i', 3000, hour: 18 + i),
+      ]);
+      await _tap(tester, find.text('Kirmes'));
+
+      expect(find.byType(RecapNumbers), findsOneWidget);
+      expect(find.byType(RecapAwards), findsNothing);
+      expect(find.byType(RecapTimeline), findsNothing);
+    });
+
+    Finder chart(String values) => find.byWidgetPredicate(
+        (w) => w is Semantics && w.properties.label == values);
+
+    testWidgets('shows one evening by the hour', (tester) async {
+      await _openApp(tester, events: [
+        _kirmes
+      ], runs: [
+        _run('u1', 4000, hour: 22),
+        _run('u2', 4000, hour: 23), _run('u3', 4000, hour: 23),
+        _run('u2', 4000, hour: 23, minute: 30),
+        _run('u1', 4000, day: 20, hour: 1),
+      ]);
+      await _tap(tester, find.text('Kirmes'));
+
+      expect(find.byType(ChoiceChip), findsNothing);
+      expect(chart('22: 1, 23: 3, 0: 0, 1: 1'), findsOneWidget);
+      expect(find.text('Primetime 23–24 Uhr'), findsOneWidget);
+      expect(find.textContaining('langsamer'), findsNothing);
+    });
+
+    testWidgets('shows several days, and the hours of a chosen one',
+        (tester) async {
+      await _openApp(tester, events: [
+        _kirmes
+      ], runs: [
+        _run('u1', 4000, hour: 20), _run('u2', 4000, hour: 21),
+        // Saturday gets slower: from 4 to 5 seconds.
+        for (var i = 0; i < 9; i++)
+          _run('u${i % 3}', i < 6 ? 4000 : 5000, day: 20, hour: 13 + i),
+      ]);
+      await _tap(tester, find.text('Kirmes'));
+
+      expect(find.byType(ChoiceChip), findsNWidgets(3));
+      expect(chart('Fr 19.6.: 2, Sa 20.6.: 9'), findsOneWidget);
+      expect(find.text('Stärkster Tag: Samstag'), findsOneWidget);
+      expect(find.text('Dein Event'), findsOneWidget);
+
+      await _tap(tester, find.widgetWithText(ChoiceChip, 'Fr 19.6.'));
+      expect(chart('20: 1, 21: 1'), findsOneWidget);
+      expect(find.text('Primetime 20–21 Uhr'), findsOneWidget);
+      expect(find.text('Stärkster Tag: Samstag'), findsNothing);
+
+      await _tap(tester, find.widgetWithText(ChoiceChip, 'Sa 20.6.'));
+      expect(find.text('Gegen Ende 20 % langsamer'), findsOneWidget);
+
+      await _tap(tester, find.widgetWithText(ChoiceChip, 'Gesamt'));
+      expect(find.text('Stärkster Tag: Samstag'), findsOneWidget);
+    });
+
+    test('describes every award', () {
+      final run = _run('u1', 4000, day: 20, hour: 4, minute: 37);
+      final slower = _run('u1', 6000);
+      String text(AwardType type, double value, [List<Session>? runs]) =>
+          describeAward(RecapAward(type, runs ?? [run], value));
+      List<Session> firsts(int count) =>
+          [for (var i = 1; i <= count; i++) _run('u$i', 4000)];
+
+      expect(text(AwardType.fireHose, 0.518),
+          'name-u1 mit 0.52 L/s in der Spitze');
+      expect(text(AwardType.improvement, 19.6),
+          'name-u1 war 20 % schneller als je zuvor: 4.00 s (0.5 L)');
+      expect(text(AwardType.improvement, 0.2), contains('knapp 1 %'));
+      expect(text(AwardType.firstRun, 1),
+          'Zum allerersten Mal getrichtert: name-u1');
+      expect(text(AwardType.firstRun, 3, firsts(3)),
+          'Zum allerersten Mal getrichtert: name-u1, name-u2 und name-u3');
+      expect(text(AwardType.firstRun, 4, firsts(4)),
+          '4 Leute haben zum allerersten Mal getrichtert');
+      expect(text(AwardType.clockwork, 0.03, [run, run, run]),
+          'name-u1: 3 × 0.5 L mit nur ±0.12 s Abweichung');
+      expect(text(AwardType.bottomless, 3500, [run, run]),
+          'name-u1: 3.5 L in 2 Trichterungen');
+      expect(text(AwardType.slowest, 14200),
+          'name-u1 ließ sich 14.20 s Zeit (0.5 L)');
+      expect(text(AwardType.longestPause, 1200),
+          'name-u1: 1.20 s Pause mitten im Trichter');
+      expect(text(AwardType.slowdown, 50, [run, slower]),
+          'name-u1: erst 4.00 s, am Ende 6.00 s (0.5 L)');
+      expect(text(AwardType.doubleShot, 250000, [run, slower]),
+          'name-u1: nach 4:10 min gleich der nächste Trichter');
+      expect(text(AwardType.lastRound, 1), '04:37 Uhr, name-u1');
+    });
+
+    testWidgets('does not take the page down if it fails', (tester) async {
+      await _openApp(tester,
+          events: [_kirmes], runs: [_run('u1', 3000)], isRecapBroken: true);
+      await _tap(tester, find.text('Kirmes'));
+
+      expect(find.text('Fehler beim Laden der Auswertung'), findsOneWidget);
+      expect(find.text('Hinter dem Autoscooter'), findsOneWidget);
+      expect(find.text('Alle Trichterungen'), findsOneWidget);
+      expect(find.text('Lauf'), findsOneWidget);
+    });
+
+    testWidgets('is calculated again when the app comes back', (tester) async {
+      await _openApp(tester, events: [_kirmes], runs: [_run('u1', 3000)]);
+      await _tap(tester, find.text('Kirmes'));
+      final container = ProviderScope.containerOf(
+          tester.element(find.byType(EventDetailScreen)));
+      final runs = container.read(sessionRepositoryProvider) as _Runs;
+      final before = runs.recaps;
+
+      for (final state in [
+        AppLifecycleState.inactive,
+        AppLifecycleState.hidden,
+        AppLifecycleState.paused,
+        AppLifecycleState.hidden,
+        AppLifecycleState.inactive,
+        AppLifecycleState.resumed,
+      ]) {
+        tester.binding.handleAppLifecycleStateChanged(state);
+      }
+      await tester.pump();
+      // The old one stays visible meanwhile.
+      expect(find.byType(RecapNumbers), findsOneWidget);
+      await tester.pumpAndSettle();
+
+      expect(runs.recaps, before + 1);
+      expect(find.byType(RecapNumbers), findsOneWidget);
+    });
+
+    test('counts in half litres first, then in crates', () {
+      String units(int ml) => RecapNumbers.inBeerUnits(ml);
+      expect(units(330), 'Das sind 0.7 Halbe.');
+      expect(units(500), 'Das ist 1 Halbe.');
+      expect(units(4500), 'Das sind 9 Halbe.');
+      expect(units(5000), 'Das sind 0.5 Kästen.');
+      expect(units(10000), 'Das ist 1 Kasten.');
+      expect(units(14500), 'Das sind 1.5 Kästen.');
+      expect(units(20000), 'Das sind 2 Kästen.');
+    });
+  });
+
+  group('form', () {
+    testWidgets('creates an event', (tester) async {
+      // The form asks for the current position; location services are off.
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          const MethodChannel('flutter.baseflow.com/geolocator'),
+          (call) async => false);
+      final repo = await _openApp(tester, events: []);
+      await _tap(tester, find.byType(FloatingActionButton));
+      expect(find.text('Neues Event'), findsOneWidget);
+      expect(find.text('Löschen'), findsNothing);
+
+      await _tap(tester, find.text('Event erstellen'));
+      expect(find.text('Name fehlt!'), findsOneWidget);
+      expect(repo.rows, isEmpty);
+
+      await tester.enterText(_nameField, 'Sommerfest');
+      await _tap(tester, find.text('Event erstellen'));
+
+      expect(find.byType(EventEditScreen), findsNothing);
+      expect(find.text('Sommerfest'), findsOneWidget);
+      expect(repo.rows.values.single.createdBy, 'u1');
+    });
+
+    testWidgets('saving returns to the changed details', (tester) async {
+      final repo = await _openApp(tester, events: [_kirmes]);
+      await _tap(tester, find.text('Kirmes'));
+      await _tap(tester, _pencil);
+      expect(find.text('Event bearbeiten'), findsOneWidget);
+
+      await tester.enterText(_nameField, 'Große Kirmes');
+      await _tap(tester, find.text('Speichern'));
+
+      expect(find.byType(EventEditScreen), findsNothing);
+      expect(find.byType(EventDetailScreen), findsOneWidget);
+      expect(find.text('Große Kirmes'), findsOneWidget);
+      // Everything else is kept.
+      expect(repo.rows['e1']!.toDb(), {
+        ..._kirmes.toDb(),
+        'name': 'Große Kirmes',
+        // Dates are saved as noon UTC of the same day.
+        'dateFrom': '2026-06-19T12:00:00.000Z',
+        'dateTo': '2026-06-21T12:00:00.000Z',
+      });
+    });
+
+    testWidgets('closing discards the changes', (tester) async {
+      final repo = await _openApp(tester, events: [_kirmes]);
+      await _tap(tester, find.text('Kirmes'));
+      await _tap(tester, _pencil);
+      await tester.enterText(_nameField, 'Quatsch');
+      await _tap(tester, find.byType(CloseButton));
+
+      expect(find.byType(EventDetailScreen), findsOneWidget);
+      expect(find.text('Kirmes'), findsOneWidget);
+      expect(repo.rows['e1'], same(_kirmes));
+
+      await _tap(tester, _pencil);
+      expect(find.text('Quatsch'), findsNothing);
+    });
+
+    testWidgets('deleting asks first and returns to the list', (tester) async {
+      final repo = await _openApp(tester, events: [_kirmes]);
+      await _tap(tester, find.text('Kirmes'));
+      await _tap(tester, _pencil);
+
+      await _tap(tester, find.text('Löschen'));
+      await _tap(tester, find.text('Abbrechen'));
+      expect(repo.rows, isNotEmpty);
+      expect(find.byType(EventEditScreen), findsOneWidget);
+
+      await _tap(tester, find.text('Löschen'));
+      await _tap(tester, find.text('Löschen').last);
+
+      expect(repo.rows, isEmpty);
+      expect(find.byType(EventEditScreen), findsNothing);
+      expect(find.byType(EventDetailScreen), findsNothing);
+      expect(find.text('Nix los hier'), findsOneWidget);
+    });
+  });
 }

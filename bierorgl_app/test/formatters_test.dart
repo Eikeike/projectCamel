@@ -12,4 +12,32 @@ void main() {
     expect(formatLiters(500), '0.50 L');
     expect(formatLiters(12340, decimals: 1), '12.3 L');
   });
+
+  test('date ranges', () {
+    final friday = DateTime(2026, 6, 19, 12);
+    final sunday = DateTime(2026, 6, 21, 12);
+    expect(formatDateRange(friday, sunday), '19.06.2026 – 21.06.2026');
+    expect(formatDateRange(friday, friday), '19.06.2026');
+    expect(formatDateRange(friday, null), '19.06.2026');
+    expect(formatDateRange(null, sunday), 'bis 21.06.2026');
+    expect(formatDateRange(null, null), isNull);
+  });
+
+  test('longer times and beer sizes', () {
+    expect(formatDuration(41600), '42 s');
+    expect(formatDuration(59900), '1:00 min');
+    expect(formatDuration(192000), '3:12 min');
+    expect(formatDuration(3792000), '1:03:12 h');
+    expect(formatSize(500), '0.5 L');
+    expect(formatSize(200), 'Kölsch');
+    expect(formatSize(1000), '1.00 L');
+  });
+
+  test('days and times', () {
+    final saturday = DateTime(2026, 6, 20, 4, 37);
+    expect(formatWeekday(saturday), 'Samstag');
+    expect(formatShortDay(saturday), 'Sa 20.6.');
+    expect(formatShortDay(DateTime(2026, 12, 28)), 'Mo 28.12.');
+    expect(formatTime(saturday.toUtc()), '04:37 Uhr');
+  });
 }

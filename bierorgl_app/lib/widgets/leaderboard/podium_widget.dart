@@ -213,17 +213,19 @@ class _PodiumItemGeneric<T> extends StatelessWidget {
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.start,
                 children: [
-                  Text(
-                    subValueText,
-                    textAlign: TextAlign.center,
-                    maxLines: 3,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: onContainer,
-                      fontWeight: FontWeight.w600,
+                  // Gives way to the icon if the font is large.
+                  Expanded(
+                    child: Text(
+                      subValueText,
+                      textAlign: TextAlign.center,
+                      maxLines: 3,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: onContainer,
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
                   ),
-                  const Spacer(),
                   Icon(
                     isFirst
                         ? Icons.emoji_events_outlined

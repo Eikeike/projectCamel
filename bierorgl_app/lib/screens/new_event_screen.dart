@@ -2,10 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:project_camel/auth/auth_providers.dart';
 import 'package:project_camel/providers.dart';
+import 'package:project_camel/screens/event_detail_screen.dart';
 import 'package:project_camel/screens/event_edit_screen.dart';
 import 'package:project_camel/widgets/event_list_tile.dart';
 import 'package:project_camel/providers/event_filters_provider.dart';
 import 'package:project_camel/models/event.dart';
+import 'package:project_camel/models/event_recap.dart';
+import 'package:project_camel/services/event_recap_service.dart';
 
 class NewEventScreen extends ConsumerStatefulWidget {
   const NewEventScreen({super.key});
@@ -33,7 +36,7 @@ class _NewEventScreenState extends ConsumerState<NewEventScreen> {
         centerTitle: true,
       ),
       floatingActionButton: FloatingActionButton(
-        onPressed: () => _navigateToEditScreen(context),
+        onPressed: () => _open(context, const EventEditScreen()),
         child: const Icon(Icons.add),
       ),
       floatingActionButtonLocation: FloatingActionButtonLocation.endFloat,
@@ -43,18 +46,15 @@ class _NewEventScreenState extends ConsumerState<NewEventScreen> {
     );
   }
 
-  void _navigateToEditScreen(BuildContext context, [dynamic event]) {
-    Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (_) => EventEditScreen(event: event),
-      ),
-    );
+  void _open(BuildContext context, Widget screen) {
+    Navigator.of(context).push(MaterialPageRoute(builder: (_) => screen));
   }
 
   Widget _buildBody(BuildContext context) {
     final filters = ref.watch(eventFiltersProvider);
     final filtersNotifier = ref.read(eventFiltersProvider.notifier);
     final eventsAsync = ref.watch(allEventsProvider);
+    final lastRuns = ref.watch(lastRunPerEventProvider).value ?? const {};
 
     final userState = ref.read(authControllerProvider);
     if (userState.userId == null && !userState.isLoading) {
@@ -127,7 +127,12 @@ class _NewEventScreenState extends ConsumerState<NewEventScreen> {
                   final event = filteredAndSorted[index];
                   return EventListTile(
                     event: event,
-                    onTap: () => _navigateToEditScreen(context, event),
+                    isActive: EventRecapService.phaseOf(event,
+                            lastRun: lastRuns[event.id],
+                            now: DateTime.now()) ==
+                        EventPhase.running,
+                    onTap: () =>
+                        _open(context, EventDetailScreen(eventId: event.id)),
                   );
                 },
               ),

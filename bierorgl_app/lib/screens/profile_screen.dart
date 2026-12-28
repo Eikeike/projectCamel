@@ -9,7 +9,7 @@ import 'package:project_camel/models/event.dart';
 import 'package:project_camel/models/user.dart';
 import 'package:project_camel/models/volume_filter.dart';
 import 'package:project_camel/providers.dart';
-import 'package:project_camel/screens/event_edit_screen.dart';
+import 'package:project_camel/screens/event_detail_screen.dart';
 // import 'package:project_camel/screens/new_session_screen.dart';
 import 'package:project_camel/widgets/map_layers.dart';
 import 'package:project_camel/widgets/pie_chart.dart';
@@ -707,7 +707,7 @@ class _MostEventCard extends ConsumerWidget {
                     onTap: () {
                       Navigator.of(context).push(
                         MaterialPageRoute(
-                          builder: (_) => EventEditScreen(event: event),
+                          builder: (_) => EventDetailScreen(eventId: event.id),
                         ),
                       );
                     },

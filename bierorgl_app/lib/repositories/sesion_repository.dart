@@ -64,6 +64,39 @@ class SessionRepository {
         orderBy: 's.startedAt DESC',
       );
 
+  /// The event's runs with their measurements, for its recap.
+  Future<List<Session>> getEventRunsWithValues(String eventID) => _query(
+        where: 's.eventID = ? AND s.localDeletedAt IS NULL',
+        args: [eventID],
+        orderBy: 's.startedAt ASC',
+        withValues: true,
+      );
+
+  /// All runs of [userIDs] before [time], at any event or none.
+  Future<List<Session>> getRunsBefore(DateTime time,
+          {required Set<String> userIDs}) =>
+      _query(
+        where: 's.startedAt < ? AND s.localDeletedAt IS NULL '
+            'AND s.userID IN (${List.filled(userIDs.length, '?').join(',')})',
+        args: [time.toUtc().toIso8601String(), ...userIDs],
+      );
+
+  /// When the last run of each event was, by event id.
+  Future<Map<String, DateTime>> getLastRunPerEvent() async {
+    final db = await _db.database;
+    final rows = await db.rawQuery('''
+      SELECT eventID, MAX(startedAt) AS lastRun
+      FROM Session
+      WHERE eventID IS NOT NULL AND startedAt IS NOT NULL
+        AND localDeletedAt IS NULL
+      GROUP BY eventID
+    ''');
+    return {
+      for (final row in rows)
+        row['eventID'] as String: DateTime.parse(row['lastRun'] as String),
+    };
+  }
+
   Future<List<Session>> _query({
     required String where,
     List<Object?> args = const [],

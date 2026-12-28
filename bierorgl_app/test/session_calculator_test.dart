@@ -38,4 +38,24 @@ void main() {
     expect(SessionCalculatorService.flowCurve([5, 5, 5, 5, 5], 200), isEmpty);
     expect(SessionCalculatorService.peakFlow(const []), 0);
   });
+
+  test('the drunk share ends exactly with the last tick', () {
+    final share = SessionCalculatorService.drunkShare;
+    const ticks = [1000, 1000, 2000, 4000];
+    expect(share(ticks, 0), 0);
+    expect(share(ticks, 500), closeTo(0.125, 1e-9)); // on the way to tick one
+    expect(share(ticks, 1000), 0.5);
+    expect(share(ticks, 3000), closeTo(0.875, 1e-9));
+    expect(share(ticks, 3999), lessThan(1));
+    expect(share(ticks, 4000), 1);
+    expect(share(ticks, 9999), 1);
+    expect(share(const [], 1000), 0);
+  });
+
+  test('unusable measurements have no ticks', () {
+    expect(SessionCalculatorService.parseTicks('[3, 1, 2.0]'), [1, 2, 3]);
+    for (final broken in [null, '', 'x', '{}', '[null]', '["1"]', '[1,']) {
+      expect(SessionCalculatorService.parseTicks(broken), isEmpty);
+    }
+  });
 }

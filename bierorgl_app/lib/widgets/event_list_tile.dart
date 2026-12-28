@@ -5,44 +5,17 @@ import 'package:project_camel/theme/success_colors.dart';
 
 class EventListTile extends StatelessWidget {
   final Event event;
+
+  /// Shows the green dot.
+  final bool isActive;
   final VoidCallback? onTap;
 
   const EventListTile({
     super.key,
     required this.event,
+    required this.isActive,
     this.onTap,
   });
-
-  bool get isActive {
-    final now = DateTime.now();
-    final today = DateTime(now.year, now.month, now.day);
-
-    final from = event.dateFrom;
-    final to = event.dateTo;
-
-    DateTime? start =
-        from == null ? null : DateTime(from.year, from.month, from.day);
-    DateTime? end = to == null ? null : DateTime(to.year, to.month, to.day);
-
-    // both exist
-    if (start != null && end != null) {
-      return today.isAtSameMomentAs(start) ||
-          today.isAtSameMomentAs(end) ||
-          (today.isAfter(start) && today.isBefore(end));
-    }
-
-    // only start → already started
-    if (start != null) {
-      return today.isAtSameMomentAs(start) || today.isAfter(start);
-    }
-
-    // only end → still ongoing until that day
-    if (end != null) {
-      return today.isAtSameMomentAs(end) || today.isBefore(end);
-    }
-
-    return false;
-  }
 
   @override
   Widget build(BuildContext context) {

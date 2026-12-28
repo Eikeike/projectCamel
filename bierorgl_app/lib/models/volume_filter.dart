@@ -2,8 +2,8 @@
 enum VolumeFilter {
   all(null, 'Alle'),
   koelsch(200, 'Kölsch'),
-  l033(330, '0,33 L'),
-  l05(500, '0,5 L');
+  l033(330, '0.33 L'),
+  l05(500, '0.5 L');
 
   const VolumeFilter(this.ml, this.label);
 

@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:latlong2/latlong.dart';
 
 @immutable
 class Event {
@@ -24,6 +25,10 @@ class Event {
     this.longitude,
     this.createdBy,
   });
+
+  LatLng? get location => latitude == null || longitude == null
+      ? null
+      : LatLng(latitude!, longitude!);
 
   static DateTime? _parseDate(Object? value) =>
       value is String && value.isNotEmpty ? DateTime.tryParse(value) : null;

@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:math';
 
 import 'package:project_camel/models/volume_filter.dart';
@@ -6,6 +7,24 @@ import 'package:project_camel/models/volume_filter.dart';
 typedef FlowPoint = ({double timeS, double flow, double volumeL});
 
 class SessionCalculatorService {
+  /// Ticks per 0.5 L, for runs saved without a calibration.
+  static const defaultCalibrationFactor = 200.0;
+
+  /// The tick times (ms since the start signal, ascending) from
+  /// Session.valuesJSON.
+  /// Empty if there is no usable measurement.
+  static List<int> parseTicks(String? valuesJSON) {
+    if (valuesJSON == null) return const [];
+    try {
+      return [
+        for (final tick in jsonDecode(valuesJSON) as List)
+          (tick as num).toInt(),
+      ]..sort();
+    } catch (_) {
+      return const [];
+    }
+  }
+
   /// Schlägt Volumen vor (10% Toleranz)
   static int suggestVolume(int? measuredML) {
     if (measuredML == null || measuredML <= 0) return 500;
@@ -59,6 +78,31 @@ class SessionCalculatorService {
       sum += points[i].flow;
     }
     return sum / (end - start);
+  }
+
+  /// The longest gap between two ticks. Leaves out the last 5 % of them: that
+  /// is foam dripping, not a pause.
+  static ({int startMS, int lengthMS})? longestPause(List<int> ticks) {
+    ({int startMS, int lengthMS})? longest;
+    for (var i = 1; i < (ticks.length * 0.95).floor(); i++) {
+      final length = ticks[i] - ticks[i - 1];
+      if (length > (longest?.lengthMS ?? 0)) {
+        longest = (startMS: ticks[i - 1], lengthMS: length);
+      }
+    }
+    return longest;
+  }
+
+  /// How much of the beer is gone [timeMS] after the start signal, from 0 to
+  /// 1. Uses the raw ticks: [flowCurve] starts at the first tick, but a run is
+  /// timed from the start signal.
+  static double drunkShare(List<int> ticks, double timeMS) {
+    if (ticks.isEmpty || timeMS <= 0) return 0;
+    final passed = ticks.where((tick) => tick <= timeMS).length;
+    if (passed == ticks.length) return 1;
+    final last = passed == 0 ? 0 : ticks[passed - 1];
+    final untilNext = (timeMS - last) / (ticks[passed] - last);
+    return (passed + untilNext) / ticks.length;
   }
 
   /// Highest flow of a [flowCurve].

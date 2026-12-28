@@ -6,12 +6,12 @@ import 'package:project_camel/auth/auth_providers.dart';
 import 'package:project_camel/core/formatters.dart';
 import 'package:project_camel/models/event.dart';
 import 'package:project_camel/providers.dart';
-import 'package:project_camel/screens/new_session_screen.dart';
 import 'package:project_camel/widgets/feedback.dart';
 import 'package:project_camel/widgets/location_picker.dart';
 import 'package:project_camel/widgets/section.dart';
-import 'package:project_camel/widgets/session_list.dart';
 
+/// The form to create an event, or to change or delete [event]. Pops with true
+/// if the event was deleted. Leaving without saving discards the changes.
 class EventEditScreen extends ConsumerStatefulWidget {
   final Event? event;
   const EventEditScreen({super.key, this.event});
@@ -21,36 +21,22 @@ class EventEditScreen extends ConsumerStatefulWidget {
 }
 
 class _EventEditScreenState extends ConsumerState<EventEditScreen> {
-  late TextEditingController _nameController;
-  late TextEditingController _descController;
-  late TextEditingController _dateFromController;
-  late TextEditingController _dateToController;
+  late final TextEditingController _nameController;
+  late final TextEditingController _descController;
+  late final TextEditingController _dateFromController;
+  late final TextEditingController _dateToController;
 
   LatLng? _selectedLocation;
-
-  late bool _isEditing;
 
   @override
   void initState() {
     super.initState();
-    _isEditing = widget.event == null;
-    _resetFieldsFromEvent();
-  }
-
-  void _resetFieldsFromEvent() {
     final e = widget.event;
-
     _nameController = TextEditingController(text: e?.name ?? '');
     _descController = TextEditingController(text: e?.description ?? '');
-
     _dateFromController = TextEditingController(text: _dateText(e?.dateFrom));
     _dateToController = TextEditingController(text: _dateText(e?.dateTo));
-
-    if (e?.latitude != null && e?.longitude != null) {
-      _selectedLocation = LatLng(e!.latitude!, e.longitude!);
-    } else {
-      _selectedLocation = null;
-    }
+    _selectedLocation = e?.location;
   }
 
   @override
@@ -83,34 +69,6 @@ class _EventEditScreenState extends ConsumerState<EventEditScreen> {
     if (picked != null) {
       controller.text = dateFormat.format(picked);
     }
-  }
-
-  void _enterEditMode() {
-    setState(() => _isEditing = true);
-  }
-
-  void _cancelEdit() {
-    if (widget.event == null) {
-      if (mounted) Navigator.pop(context);
-      return;
-    }
-
-    setState(() {
-      final e = widget.event!;
-      _nameController.text = e.name;
-      _descController.text = e.description ?? '';
-
-      _dateFromController.text = _dateText(e.dateFrom);
-      _dateToController.text = _dateText(e.dateTo);
-
-      if (e.latitude != null && e.longitude != null) {
-        _selectedLocation = LatLng(e.latitude!, e.longitude!);
-      } else {
-        _selectedLocation = null;
-      }
-
-      _isEditing = false;
-    });
   }
 
   // FIX 3: Robustes Parsing mit 12:00 Uhr UTC Trick
@@ -171,213 +129,101 @@ class _EventEditScreenState extends ConsumerState<EventEditScreen> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    // Only the creator or an admin; the server enforces the same rule.
-    final canEdit = widget.event == null ||
-        ref.watch(authControllerProvider).canModifyEvent(widget.event!);
 
     return Scaffold(
       appBar: AppBar(
-        title: Text(widget.event == null
-            ? 'Neues Event'
-            : (_isEditing ? 'Event bearbeiten' : 'Event ansehen')),
-        actions: [
-          if (widget.event != null && !_isEditing && canEdit)
-            IconButton(
-              icon: const Icon(Icons.edit),
-              tooltip: 'Bearbeiten',
-              onPressed: _enterEditMode,
-            ),
-          if (widget.event != null && _isEditing)
-            IconButton(
-              icon: const Icon(Icons.close),
-              tooltip: 'Abbrechen',
-              onPressed: _cancelEdit,
-            ),
-        ],
+        title: Text(widget.event == null ? 'Neues Event' : 'Event bearbeiten'),
       ),
-      body: CustomScrollView(
-        slivers: [
-          SliverPadding(
-            padding: const EdgeInsets.all(16),
-            sliver: SliverToBoxAdapter(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  TextField(
-                    controller: _nameController,
-                    readOnly: !_isEditing,
-                    enabled: _isEditing,
-                    decoration: const InputDecoration(
-                      labelText: 'Event Name',
-                      hintText: 'Z.B. Sommerfest 2026',
-                      border: OutlineInputBorder(),
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  TextField(
-                    controller: _descController,
-                    readOnly: !_isEditing,
-                    enabled: _isEditing,
-                    maxLines: 4,
-                    minLines: 3,
-                    decoration: const InputDecoration(
-                      labelText: 'Beschreibung',
-                      hintText: 'Kurze Beschreibung (optional)',
-                      border: OutlineInputBorder(),
-                      alignLabelWithHint: true,
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: TextField(
-                          controller: _dateFromController,
-                          readOnly: true,
-                          enabled: _isEditing,
-                          onTap: _isEditing
-                              ? () => _selectDate(_dateFromController)
-                              : null,
-                          decoration: InputDecoration(
-                            labelText: 'Von (Datum)',
-                            border: const OutlineInputBorder(),
-                            suffixIcon: IconButton(
-                              icon: const Icon(Icons.date_range),
-                              onPressed: _isEditing
-                                  ? () => _selectDate(_dateFromController)
-                                  : null,
-                            ),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: TextField(
-                          controller: _dateToController,
-                          readOnly: true,
-                          enabled: _isEditing,
-                          onTap: _isEditing
-                              ? () => _selectDate(_dateToController)
-                              : null,
-                          decoration: InputDecoration(
-                            labelText: 'Bis (Datum)',
-                            border: const OutlineInputBorder(),
-                            suffixIcon: IconButton(
-                              icon: const Icon(Icons.date_range),
-                              onPressed: _isEditing
-                                  ? () => _selectDate(_dateToController)
-                                  : null,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 24),
-                  const SectionTitle('Veranstaltungsort'),
-                  const SizedBox(height: 8),
-                  LocationPicker(
-                    location: _selectedLocation,
-                    isEditing: _isEditing,
-                    // Like a new run does (#42).
-                    locateOnStart: widget.event == null,
-                    height: 300,
-                    onChanged: (point) =>
-                        setState(() => _selectedLocation = point),
-                  ),
-                  const SizedBox(height: 24),
-                  if (_isEditing) ...[
-                    SizedBox(
-                      width: double.infinity,
-                      child: FilledButton(
-                        onPressed: _save,
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 12),
-                          child: Text(
-                            widget.event == null ? 'Event erstellen' : 'Speichern',
-                          ),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                  ],
-                  if (widget.event != null && _isEditing)
-                    SizedBox(
-                      width: double.infinity,
-                      child: TextButton(
-                        onPressed: _delete,
-                        child: Text(
-                          'Löschen',
-                          style: TextStyle(color: theme.colorScheme.error),
-                        ),
-                      ),
-                    ),
-                ],
+      body: SingleChildScrollView(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            TextField(
+              controller: _nameController,
+              decoration: const InputDecoration(
+                labelText: 'Event Name',
+                hintText: 'Z.B. Sommerfest 2026',
+                border: OutlineInputBorder(),
               ),
             ),
-          ),
-          if (!_isEditing && widget.event != null)
-            SliverPadding(
-              padding: const EdgeInsets.all(16),
-              sliver: _buildSessionHistory(),
+            const SizedBox(height: 16),
+            TextField(
+              controller: _descController,
+              maxLines: 4,
+              minLines: 3,
+              decoration: const InputDecoration(
+                labelText: 'Beschreibung',
+                hintText: 'Kurze Beschreibung (optional)',
+                border: OutlineInputBorder(),
+                alignLabelWithHint: true,
+              ),
             ),
-        ],
+            const SizedBox(height: 16),
+            Row(
+              children: [
+                Expanded(child: _dateField('Von (Datum)', _dateFromController)),
+                const SizedBox(width: 12),
+                Expanded(child: _dateField('Bis (Datum)', _dateToController)),
+              ],
+            ),
+            const SizedBox(height: 24),
+            const SectionTitle('Veranstaltungsort'),
+            const SizedBox(height: 8),
+            LocationPicker(
+              location: _selectedLocation,
+              isEditing: true,
+              // Like a new run does (#42).
+              locateOnStart: widget.event == null,
+              height: 300,
+              onChanged: (point) => setState(() => _selectedLocation = point),
+            ),
+            const SizedBox(height: 24),
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton(
+                onPressed: _save,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 12),
+                  child: Text(
+                    widget.event == null ? 'Event erstellen' : 'Speichern',
+                  ),
+                ),
+              ),
+            ),
+            if (widget.event != null) ...[
+              const SizedBox(height: 8),
+              SizedBox(
+                width: double.infinity,
+                child: TextButton(
+                  onPressed: _delete,
+                  child: Text(
+                    'Löschen',
+                    style: TextStyle(color: theme.colorScheme.error),
+                  ),
+                ),
+              ),
+            ],
+          ],
+        ),
       ),
     );
   }
 
-  /// A sliver, see [SliverSessionList].
-  Widget _buildSessionHistory() {
-    final eventSessionsAsync =
-        ref.watch(sessionsByEventIDProvider(widget.event!.id));
-    final theme = Theme.of(context);
-    final cs = theme.colorScheme;
-
-    return SliverMainAxisGroup(
-      slivers: [
-        const SliverToBoxAdapter(
-          child: Padding(
-            padding: EdgeInsets.only(bottom: 12),
-            child: SectionTitle('Verlauf'),
+  Widget _dateField(String label, TextEditingController controller) =>
+      TextField(
+        controller: controller,
+        readOnly: true,
+        onTap: () => _selectDate(controller),
+        decoration: InputDecoration(
+          labelText: label,
+          border: const OutlineInputBorder(),
+          suffixIcon: IconButton(
+            icon: const Icon(Icons.date_range),
+            onPressed: () => _selectDate(controller),
           ),
         ),
-        eventSessionsAsync.when(
-          loading: () => SliverToBoxAdapter(
-            child: Center(child: CircularProgressIndicator(color: cs.primary)),
-          ),
-          error: (err, stack) => SliverToBoxAdapter(
-            child: Text(
-              'Fehler beim Laden der Sessions',
-              style: TextStyle(color: cs.error),
-            ),
-          ),
-          data: (sessions) {
-            if (sessions.isEmpty) {
-              return SliverToBoxAdapter(
-                child: Text(
-                  'Keine Sessions für dieses Event',
-                  style: TextStyle(color: cs.onSurfaceVariant),
-                ),
-              );
-            }
-
-            return SliverSessionList(
-              sessions: sessions,
-              showEvent: false,
-              onSessionTap: (session) {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) => SessionScreen(session: session),
-                  ),
-                );
-              },
-            );
-          },
-        ),
-      ],
-    );
-  }
+      );
 
   Future<void> _delete() async {
     if (widget.event == null) return;
@@ -397,6 +243,6 @@ class _EventEditScreenState extends ConsumerState<EventEditScreen> {
 
     if (!mounted) return;
     showSnack(context, 'Event gelöscht', type: SnackType.success);
-    Navigator.pop(context);
+    Navigator.pop(context, true);
   }
 }
