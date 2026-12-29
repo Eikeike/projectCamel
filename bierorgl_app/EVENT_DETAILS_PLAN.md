@@ -142,7 +142,7 @@ Lowlights joke about a run, never about someone drinking little.
 ## Timeline
 
 **One party day (the normal case):** bars per hour from the first to the last run,
-no day picker. Below: "Primetime 23–24 Uhr". Hours without runs stay visible.
+no day picker. Below: "Primetime 23:00–24:00 Uhr". Hours without runs stay visible.
 
 **Several party days:** chips "Gesamt", "Fr 19.6.", "Sa 20.6.", … with "Gesamt"
 selected first.

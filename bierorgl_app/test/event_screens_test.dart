@@ -693,8 +693,8 @@ void main() {
       await _tap(tester, find.text('Kirmes'));
 
       expect(find.byType(ChoiceChip), findsNothing);
-      expect(chart('22: 1, 23: 3, 0: 0, 1: 1'), findsOneWidget);
-      expect(find.text('Primetime 23–24 Uhr'), findsOneWidget);
+      expect(chart('22:00: 1, 23:00: 3, 00:00: 0, 01:00: 1'), findsOneWidget);
+      expect(find.text('Primetime 23:00–24:00 Uhr'), findsOneWidget);
       expect(find.textContaining('langsamer'), findsNothing);
     });
 
@@ -716,8 +716,8 @@ void main() {
       expect(find.text('Dein Event'), findsOneWidget);
 
       await _tap(tester, find.widgetWithText(ChoiceChip, 'Fr 19.6.'));
-      expect(chart('20: 1, 21: 1'), findsOneWidget);
-      expect(find.text('Primetime 20–21 Uhr'), findsOneWidget);
+      expect(chart('20:00: 1, 21:00: 1'), findsOneWidget);
+      expect(find.text('Primetime 20:00–21:00 Uhr'), findsOneWidget);
       expect(find.text('Stärkster Tag: Samstag'), findsNothing);
 
       await _tap(tester, find.widgetWithText(ChoiceChip, 'Sa 20.6.'));

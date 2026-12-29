@@ -93,11 +93,11 @@ class _RecapTimelineState extends State<RecapTimeline> {
     return _Chart(
       bars: [
         for (final (i, count) in day.runsPerHour.indexed)
-          (label: '${(day.firstHour + i) % 24}', count: count),
+          (label: formatHour((day.firstHour + i) % 24), count: count),
       ],
-      labelWidth: 24,
+      labelWidth: 40,
       notes: [
-        'Primetime $primetime–${primetime + 1} Uhr',
+        'Primetime ${formatHour(primetime)}–${formatHour(primetime + 1)} Uhr',
         if (slowdown != null)
           'Gegen Ende ${formatPercent(slowdown.round())} langsamer',
       ],

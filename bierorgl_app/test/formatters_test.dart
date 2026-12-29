@@ -69,5 +69,7 @@ void main() {
     expect(formatShortDay(saturday), 'Sa 20.6.');
     expect(formatShortDay(DateTime(2026, 12, 28)), 'Mo 28.12.');
     expect(formatTime(saturday.toUtc()), '04:37 Uhr');
+    expect(formatHour(4), '04:00');
+    expect(formatHour(24), '24:00');
   });
 }

@@ -48,6 +48,9 @@ String formatShortDateTime(DateTime d) =>
 /// "04:37 Uhr"
 String formatTime(DateTime d) => '${_timeFormat.format(d.toLocal())} Uhr';
 
+/// An hour of the day (0-24) as "04:00".
+String formatHour(int hour) => '${hour.toString().padLeft(2, '0')}:00';
+
 /// "Samstag"
 String formatWeekday(DateTime d) => _weekdays[d.toLocal().weekday - 1];
 
