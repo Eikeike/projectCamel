@@ -2,9 +2,11 @@ import 'package:flutter/material.dart';
 
 enum SnackType { info, success, error }
 
-/// Shows a short message at the bottom of the screen.
+/// Shows a short message at the bottom of the screen, with a button if there
+/// is an [action].
 void showSnack(BuildContext context, String text,
-    {SnackType type = SnackType.info}) {
+    {SnackType type = SnackType.info,
+    ({String label, VoidCallback onPressed})? action}) {
   final cs = Theme.of(context).colorScheme;
   final (background, foreground) = switch (type) {
     SnackType.info => (null, null),
@@ -15,6 +17,16 @@ void showSnack(BuildContext context, String text,
     content: Text(text,
         style: foreground == null ? null : TextStyle(color: foreground)),
     backgroundColor: background,
+    // With a button it would stay until it is dismissed.
+    persist: false,
+    duration: Duration(seconds: action == null ? 4 : 10),
+    action: action == null
+        ? null
+        : SnackBarAction(
+            label: action.label,
+            textColor: foreground,
+            onPressed: action.onPressed,
+          ),
   ));
 }
 

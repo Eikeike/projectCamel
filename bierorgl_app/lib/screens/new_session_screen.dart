@@ -12,7 +12,10 @@ import 'package:project_camel/models/volume_filter.dart';
 
 import '../services/session_calculator_service.dart';
 import '../services/session_state_provider.dart';
+import '../services/trichter_calibration_service.dart';
+import '../services/trichter_connection_service.dart';
 import '../widgets/location_picker.dart';
+import '../widgets/reference_run_checkbox.dart';
 import '../widgets/section.dart';
 import '../widgets/speed_graph.dart';
 import '../widgets/selection_list.dart'; // Stelle sicher, dass hier deine angepasste SelectionList liegt
@@ -47,6 +50,15 @@ class _SessionScreenState extends ConsumerState<SessionScreen> {
   late bool _isEditing;
   LatLng? _selectedLocation;
 
+  /// Calibrate the device with this run when it is saved.
+  bool _useAsReference = false;
+
+  /// The device this run was measured with.
+  late final _deviceID =
+      ref.read(trichterConnectionProvider).connectedDevice?.remoteId;
+
+  int get _tickCount => widget.allValues?.length ?? 0;
+
   // Getter für effektive Werte (Fallback auf Session oder übergebene Parameter)
   int get _effectiveDurationMS =>
       widget.session?.durationMS ?? widget.durationMS ?? 0;
@@ -65,6 +77,7 @@ class _SessionScreenState extends ConsumerState<SessionScreen> {
   @override
   void initState() {
     super.initState();
+    _deviceID; // Read now: another device may be connected later.
     // Wenn Session null ist, erstellen wir gerade neu -> Edit Modus an.
     // Wenn Session existiert, schauen wir nur an -> Edit Modus aus.
     _isEditing = widget.session == null;
@@ -163,6 +176,46 @@ class _SessionScreenState extends ConsumerState<SessionScreen> {
     });
   }
 
+  // --- CALIBRATION ---
+
+  /// Whether this run can be a reference. [connection] has to be the device it
+  /// was measured with, not one connected since.
+  bool _canBeReference(int volumeML, TrichterConnectionState connection) =>
+      widget.session == null &&
+      volumeML == TrichterCalibration.referenceVolumeML &&
+      connection.connectedDevice?.remoteId == _deviceID;
+
+  /// Whether the device has taken over this run as its new factor.
+  Future<bool> _calibrate(TrichterCalibration? calibration) async {
+    try {
+      if (calibration == null) throw StateError('Not connected');
+      await calibration.setFactor(_tickCount);
+      return true;
+    } catch (e) {
+      debugPrint('Calibration error: $e');
+      return false;
+    }
+  }
+
+  /// Works without this screen, which is closed by then.
+  static Future<void> _undoCalibration(BuildContext context,
+      TrichterCalibration calibration, int oldFactor) async {
+    var restored = true;
+    try {
+      await calibration.setFactor(oldFactor);
+    } catch (e) {
+      debugPrint('Calibration undo error: $e');
+      restored = false;
+    }
+    if (!context.mounted) return;
+    showSnack(
+        context,
+        restored
+            ? 'Alte Kalibrierung wiederhergestellt.'
+            : 'Die alte Kalibrierung konnte nicht wiederhergestellt werden.',
+        type: restored ? SnackType.info : SnackType.error);
+  }
+
   // --- SAVE ---
 
   Future<void> _handleSave() async {
@@ -178,6 +231,15 @@ class _SessionScreenState extends ConsumerState<SessionScreen> {
     notifier.setSaving(true);
 
     try {
+      final wantsReference = _useAsReference;
+      final calibration = wantsReference &&
+              _canBeReference(
+                  state.selectedVolumeML, ref.read(trichterConnectionProvider))
+          ? ref.read(trichterCalibrationProvider)
+          : null;
+      final calibrated = wantsReference && await _calibrate(calibration);
+      if (!mounted) return;
+
       final session = Session(
         id: widget.session?.id ?? const Uuid().v4(),
         groupID: state.groupID,
@@ -197,19 +259,40 @@ class _SessionScreenState extends ConsumerState<SessionScreen> {
             : null,
         calibrationFactor: widget.session != null
             ? widget.session!.calibrationFactor
-            : widget.calibrationFactor?.toInt(),
+            : calibrated
+                ? _tickCount
+                : widget.calibrationFactor?.toInt(),
       );
 
       await ref.read(sessionRepositoryProvider).saveSessionForSync(session);
 
       if (!mounted) return;
 
-      showSnack(
-          context,
-          widget.session == null
-              ? 'Ergebnis gespeichert!'
-              : 'Änderungen gespeichert',
-          type: SnackType.success);
+      final oldFactor = widget.calibrationFactor?.toInt();
+      // Stays when this screen closes.
+      final navigatorContext = Navigator.of(context).context;
+      if (wantsReference && !calibrated) {
+        showSnack(
+            context,
+            'Ergebnis gespeichert, aber der Trichter wurde nicht kalibriert.',
+            type: SnackType.error);
+      } else {
+        showSnack(
+            context,
+            calibrated
+                ? 'Ergebnis gespeichert und Trichter kalibriert!'
+                : widget.session == null
+                    ? 'Ergebnis gespeichert!'
+                    : 'Änderungen gespeichert',
+            type: SnackType.success,
+            action: calibrated && oldFactor != null
+                ? (
+                    label: 'Rückgängig',
+                    onPressed: () => _undoCalibration(
+                        navigatorContext, calibration!, oldFactor),
+                  )
+                : null);
+      }
 
       // Wenn neu -> schließen. Wenn edit -> Modus beenden.
       if (widget.session == null) {
@@ -258,6 +341,12 @@ class _SessionScreenState extends ConsumerState<SessionScreen> {
     final state = ref.watch(sessionStateProvider);
     final groups = ref.watch(groupsProvider).value ?? const [];
     final theme = Theme.of(context);
+    final canBeReference = _canBeReference(
+            state.selectedVolumeML, ref.watch(trichterConnectionProvider)) &&
+        ref.watch(trichterCalibrationProvider) != null;
+    // The confirmation was for the amount selected before.
+    ref.listen(sessionStateProvider.select((s) => s.selectedVolumeML),
+        (_, __) => setState(() => _useAsReference = false));
     // Only the user the run is assigned to or an admin (guest runs: admins
     // only); the server enforces the same rule.
     final canEdit = widget.session == null ||
@@ -390,6 +479,18 @@ class _SessionScreenState extends ConsumerState<SessionScreen> {
                 ),
               ],
             ),
+
+            if (canBeReference) ...[
+              const SizedBox(height: labelGap),
+              ReferenceRunCheckbox(
+                ticks: _tickCount,
+                currentFactor: widget.calibrationFactor?.toInt(),
+                value: _useAsReference,
+                onChanged: state.isSaving
+                    ? null
+                    : (value) => setState(() => _useAsReference = value),
+              ),
+            ],
 
             // HIER IST DER WICHTIGE NEUE ABSTAND ZU DEN BUTTONS
             const SizedBox(height: sectionGap),

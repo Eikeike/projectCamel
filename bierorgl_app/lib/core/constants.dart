@@ -80,6 +80,9 @@ abstract class BleConstants {
   // Biermodus: ein Byte, 0 = aus, 1 = an
   static const beerModeUuid = "c41d7e58-2b9a-4f36-9d04-5e8fa1637b20";
 
+  // Kalibrierfaktor: Ticks für 500 ml (uint16)
+  static const calibrationFactorUuid = "3e90b6d4-71fa-4c28-8b5d-a2c60f94e713";
+
   // UUID für State Machine
   static const statusUuid = "9b6d1c3a-91a2-4f23-8c11-1a2b3c4d5e6f";
 

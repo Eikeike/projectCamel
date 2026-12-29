@@ -24,6 +24,8 @@ void input_request_state_calibrating();
 void ble_remote_state_dispatch(RemoteState state);
 //Only while no measurement is going on. Writing the flash can stall the CPU and lose ticks
 bool measurement_params_change_allowed(void);
+//Also after a measurement has been sent: that is when the app asks for it
+bool calibration_factor_change_allowed(void);
 
 void sensor_triggered_isr(const struct device *dev, struct gpio_callback *cb, unsigned int pins);
 void ble_delete_active_connection();

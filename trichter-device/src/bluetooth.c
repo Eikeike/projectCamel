@@ -108,6 +108,7 @@ static struct bt_uuid_128 temperature_char_uuid = BT_UUID_INIT_128(BT_UUID_TEMPE
 static struct bt_uuid_128 diagnostics_char_uuid = BT_UUID_INIT_128(BT_UUID_DIAGNOSTICS_CHAR_VAL);
 static struct bt_uuid_128 meas_params_char_uuid = BT_UUID_INIT_128(BT_UUID_MEAS_PARAMS_CHAR_VAL);
 static struct bt_uuid_128 beer_mode_char_uuid = BT_UUID_INIT_128(BT_UUID_BEER_MODE_CHAR_VAL);
+static struct bt_uuid_128 calib_factor_char_uuid = BT_UUID_INIT_128(BT_UUID_CALIB_FACTOR_CHAR_VAL);
 
 static RemoteStateInputHandler g_remote_input_handler = NULL;
 
@@ -310,6 +311,39 @@ static ssize_t write_beer_mode(struct bt_conn *conn,
     return len;
 }
 
+//Calibration factor: ticks for 500 ml, uint16
+static ssize_t read_calib_factor(struct bt_conn *conn,
+                                 const struct bt_gatt_attr *attr,
+                                 void *buf, uint16_t len, uint16_t offset)
+{
+    uint8_t packet[sizeof(uint16_t)];
+
+    sys_put_le16(calibration_factor_get(), packet);
+    return bt_gatt_attr_read(conn, attr, buf, len, offset, packet, sizeof(packet));
+}
+
+static ssize_t write_calib_factor(struct bt_conn *conn,
+                                  const struct bt_gatt_attr *attr,
+                                  const void *buf, uint16_t len,
+                                  uint16_t offset, uint8_t flags)
+{
+    if (offset != 0) {
+        return BT_GATT_ERR(BT_ATT_ERR_INVALID_OFFSET);
+    }
+    if (len != sizeof(uint16_t)) {
+        return BT_GATT_ERR(BT_ATT_ERR_INVALID_ATTRIBUTE_LEN);
+    }
+    const uint16_t factor = sys_get_le16(buf);
+    if (factor < CALIBRATION_FACTOR_MIN || factor > CALIBRATION_FACTOR_MAX) {
+        return BT_GATT_ERR(BT_ATT_ERR_OUT_OF_RANGE);
+    }
+    if (!calibration_factor_change_allowed()) {
+        return BT_GATT_ERR(BT_ATT_ERR_WRITE_REQ_REJECTED);
+    }
+    calibration_factor_set(factor);
+    return len;
+}
+
 /* Define custom service */
 BT_GATT_SERVICE_DEFINE(custom_svc,
     BT_GATT_PRIMARY_SERVICE(&custom_service_uuid),                                /*Index 0*/
@@ -370,7 +404,13 @@ BT_GATT_SERVICE_DEFINE(custom_svc,
     BT_GATT_CHARACTERISTIC(&beer_mode_char_uuid.uuid,                             /*Index 19-20 (20 is the value)*/
                            BT_GATT_CHRC_READ | BT_GATT_CHRC_WRITE,
                            BT_GATT_PERM_READ | BT_GATT_PERM_WRITE,
-                           read_beer_mode, write_beer_mode, NULL)
+                           read_beer_mode, write_beer_mode, NULL),
+
+    /* Calibration factor characteristic */
+    BT_GATT_CHARACTERISTIC(&calib_factor_char_uuid.uuid,                          /*Index 21-22 (22 is the value)*/
+                           BT_GATT_CHRC_READ | BT_GATT_CHRC_WRITE,
+                           BT_GATT_PERM_READ | BT_GATT_PERM_WRITE,
+                           read_calib_factor, write_calib_factor, NULL)
 );
 
 

@@ -80,6 +80,44 @@ int read_counter_from_rom(uint16_t *counter_value)
 }
 
 
+uint16_t calibration_factor_get(void)
+{
+	uint32_t stored;
+
+	//Not read_counter_from_rom: that would overwrite the result of a running calibration
+	if (memory_read(CALIBRATION_VALUE_ID, &stored, sizeof(stored)) != sizeof(stored))
+	{
+		stored = global_calibration_value;
+	}
+	return (uint16_t)stored;
+}
+
+
+static atomic_t requested_factor;
+
+static void save_factor_handler(struct k_work *work)
+{
+	ARG_UNUSED(work);
+
+	const uint32_t factor = (uint32_t)atomic_get(&requested_factor);
+	int err = memory_write(CALIBRATION_VALUE_ID, &factor, sizeof(factor));
+	if (err < 0)
+	{
+		printk("Saving calibration factor failed: %d\n", err);
+		return;
+	}
+	global_calibration_value = factor;
+}
+static K_WORK_DEFINE(save_factor_work, save_factor_handler);
+
+
+void calibration_factor_set(uint16_t factor)
+{
+	atomic_set(&requested_factor, factor);
+	k_work_submit(&save_factor_work);
+}
+
+
 int memory_read(uint16_t id, void *data, size_t len)
 {
 	return nvs_read(&fs, id, data, len);

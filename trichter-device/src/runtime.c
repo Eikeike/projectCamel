@@ -168,6 +168,13 @@ bool measurement_params_change_allowed(void)
 }
 
 
+bool calibration_factor_change_allowed(void)
+{
+	return measurement_params_change_allowed() ||
+	       (g_stateMachine.current->id == STATE_SENDING && !ble_is_sending());
+}
+
+
 /*
 Send the diagnostics if they changed. Not from ISRs
 */
@@ -529,7 +536,7 @@ uint8_t CalibExit(void)
 	is_running = false;
 	nrf_timer_task_trigger(NRF_TIMER2, NRF_TIMER_TASK_STOP);
 	reset_discarded_counters();
-	bool valid_calib_attempt = g_valid_calibration && global_calibration_value <= 400 && global_calibration_value >= 100;
+	bool valid_calib_attempt = g_valid_calibration && global_calibration_value <= CALIBRATION_FACTOR_MAX && global_calibration_value >= CALIBRATION_FACTOR_MIN;
 	g_calib_attempt_notifier(valid_calib_attempt);
 	if (valid_calib_attempt)
 	{

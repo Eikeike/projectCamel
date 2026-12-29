@@ -3,7 +3,6 @@ import 'package:flutter_blue_plus/flutter_blue_plus.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'dart:io';
 import '../core/constants.dart';
-import 'secret_settings_provider.dart';
 import 'trichter_params_service.dart';
 
 // ==========================================
@@ -75,8 +74,6 @@ class TrichterConnectionService extends Notifier<TrichterConnectionState> {
   @override
   TrichterConnectionState build() {
   ref.keepAlive();
-  // Loads in the background; has to be there when a device connects.
-  ref.read(secretSettingsProvider);
   
     // GLOBAL LISTENER: This stays alive as long as the Provider exists.
     // It's the most "pro" way to ensure you never miss a disconnect.
@@ -305,11 +302,11 @@ Future<void> disconnect() async {
     var services = await device.discoverServices();
 
     // Android can remember the characteristics from before a firmware update.
-    // Only the secret settings (beer and debug mode) need the new ones, so
-    // nobody else has to wait. The beer mode is the newest of them.
+    // The calibration factor is the newest of them. With an older firmware
+    // this costs a second discovery on every connect.
     if (Platform.isAndroid &&
-        ref.read(secretSettingsProvider) &&
-        findCharacteristic(services, BleConstants.beerModeUuid) == null) {
+        findCharacteristic(services, BleConstants.calibrationFactorUuid) ==
+            null) {
       try {
         await device.clearGattCache();
       } catch (_) {}
