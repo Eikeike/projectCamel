@@ -16,6 +16,7 @@
 #include "bluetooth.h"
 #include "memory.h"
 #include "meas_params.h"
+#include "beer_mode.h"
 #include "zephyr/drivers/gpio.h"
 #include "zephyr/kernel.h"
 #include "bluetooth_advertising.h"
@@ -38,7 +39,7 @@ static volatile uint32_t g_last_tick = 0; //Last tick seen, also if it was not s
 
 static uint64_t last_timestamp_blink = 0;
 static uint8_t is_running = false;
-static uint8_t party_mode = false;
+static bool g_beer_mode_shown = false; //What the display shows in READY
 static bool g_valid_calibration = false;
 
 //Copied at the first tick, so that they stay the same during a measurement
@@ -347,14 +348,21 @@ uint8_t IdleExit(void)
 } ;
 
 
-uint8_t ReadyEntry(void)
+static void display_ready_text(void)
 {
-	if (party_mode)
+	g_beer_mode_shown = beer_mode_get();
+	if (g_beer_mode_shown)
 	{
 		tm1637_display_bier(5);
 	} else {
 		tm1637_display_ready(2);
 	}
+}
+
+
+uint8_t ReadyEntry(void)
+{
+	display_ready_text();
 	k_timer_start(&fsm_timer, K_SECONDS(READY_MODE_TIMEOUT_SEC), K_NO_WAIT);
 	reset_sensor_run_state();
 
@@ -372,6 +380,12 @@ uint8_t ReadyEntry(void)
 
 uint8_t ReadyRun(void)
 {
+	//Changed over BLE. Redrawn here, because only the state machine may use the display
+	if (beer_mode_get() != g_beer_mode_shown)
+	{
+		display_ready_text();
+	}
+
 	#ifndef CONFIG_BUTTONLESS
 	if (!is_ble_connected() && !bluetooth_advertising_is_active())
 	{

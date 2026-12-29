@@ -10,6 +10,7 @@ import '../widgets/software_update_section.dart';
 // Importiere den neuen Provider hier (Pfad ggf. anpassen):
 import '../services/secret_settings_provider.dart';
 import '../services/debug_mode_provider.dart';
+import '../widgets/beer_mode_tile.dart';
 
 class SettingsScreen extends ConsumerStatefulWidget {
   const SettingsScreen({
@@ -27,9 +28,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   // --- LOKALER STATE ---
   // Dieser Zähler bleibt lokal, da er nur für die aktuelle Session relevant ist
   int _easterEggTapCount = 0;
-
-  // Platzhalter für Biermodus
-  bool _tempBeerMode = false;
 
   void _handleVersionTap() {
     // 1. Status aus dem neuen Notifier lesen
@@ -311,22 +309,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                             .withOpacity(0.2)),
 
                     // SLIDER 2: Biermodus
-                    SwitchListTile(
-                      title: const Text('Biermodus'),
-                      subtitle: const Text(
-                          'Verändert die Strings auf der 7-Segment-Anzeige des Gerätes.'),
-                      activeColor: Theme.of(context).colorScheme.primary,
-                      secondary: Icon(Icons.sports_bar,
-                          color: Theme.of(context).colorScheme.primary),
-                      value: _tempBeerMode,
-                      onChanged: (val) {
-                        setState(() => _tempBeerMode = val);
-                        if (val) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(content: Text("O'zapft is! 🍻")));
-                        }
-                      },
-                    ),
+                    const BeerModeTile(),
 
                     Divider(
                         height: 1,

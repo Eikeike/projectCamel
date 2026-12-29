@@ -77,6 +77,9 @@ abstract class BleConstants {
   static const diagnosticsUuid = "2c8e4b17-6fd0-4a93-8e21-90b7c5d3e4f6";
   static const measurementParamsUuid = "5ba93e62-14c7-4d0f-a3b8-67e1f2098d4c";
 
+  // Biermodus: ein Byte, 0 = aus, 1 = an
+  static const beerModeUuid = "c41d7e58-2b9a-4f36-9d04-5e8fa1637b20";
+
   // UUID für State Machine
   static const statusUuid = "9b6d1c3a-91a2-4f23-8c11-1a2b3c4d5e6f";
 

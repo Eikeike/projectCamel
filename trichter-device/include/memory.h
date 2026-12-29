@@ -7,6 +7,7 @@
 /*MEMORY ID DEFINITIONS*/
 #define CALIBRATION_VALUE_ID    1
 #define MEAS_PARAMS_ID          2
+#define BEER_MODE_ID            3
 
 
 /*MEMORY GLOBAL RAM DATA DEFINITIONS*/

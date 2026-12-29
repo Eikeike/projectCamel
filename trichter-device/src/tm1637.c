@@ -204,7 +204,7 @@ void tm1637_display_ready(uint8_t brightness)
     uint8_t letter_r = 0b00110001;
     uint8_t letter_d = 0b01011110;
     uint8_t letter_y = 0b01101110;
-    uint8_t letters[] = {
+    uint8_t letters[4] = {
         letter_r,
         letter_d,
         letter_y
@@ -219,7 +219,7 @@ void tm1637_display_error_message(uint8_t brightness)
     uint8_t letter_E = 0b01111001;
     uint8_t letter_r = 0b00110001;
 
-    uint8_t letters[] = {
+    uint8_t letters[4] = {
         letter_E,
         letter_r,
         letter_r
@@ -259,7 +259,7 @@ void tm1637_display_cal(uint8_t brightness)
     uint8_t letter_A = 0b01110111;
     uint8_t letter_L = 0b10111000;
 
-    uint8_t letters[] = {
+    uint8_t letters[4] = {
         letter_C,
         letter_A,
         letter_L

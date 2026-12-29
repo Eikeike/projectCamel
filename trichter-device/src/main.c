@@ -25,6 +25,7 @@
 #include "bluetooth_advertising.h"
 #include "memory.h"
 #include "meas_params.h"
+#include "beer_mode.h"
 
 // void print_thread_priorities(void)
 // {
@@ -55,6 +56,7 @@ int main(void)
 	init_gpio_outputs();
     init_memory_nv();
 	meas_params_init();
+	beer_mode_init();
 	init_ble(TIMER_TICK_DURATION_US);
 	init_measurement_temperature();
     /*register callbacks and handlers*/

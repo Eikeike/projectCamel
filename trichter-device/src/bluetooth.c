@@ -16,6 +16,7 @@
 #include "bluetooth_common.h"
 #include "bluetooth_advertising.h"
 #include "meas_params.h"
+#include "beer_mode.h"
 #include "runtime.h"
 
 #define MAX_TIMESTAMPS          300
@@ -106,6 +107,7 @@ static struct bt_uuid_128 remote_state_char_uuid = BT_UUID_INIT_128(BT_UUID_REMO
 static struct bt_uuid_128 temperature_char_uuid = BT_UUID_INIT_128(BT_UUID_TEMPERATURE_CHAR_VAL);
 static struct bt_uuid_128 diagnostics_char_uuid = BT_UUID_INIT_128(BT_UUID_DIAGNOSTICS_CHAR_VAL);
 static struct bt_uuid_128 meas_params_char_uuid = BT_UUID_INIT_128(BT_UUID_MEAS_PARAMS_CHAR_VAL);
+static struct bt_uuid_128 beer_mode_char_uuid = BT_UUID_INIT_128(BT_UUID_BEER_MODE_CHAR_VAL);
 
 static RemoteStateInputHandler g_remote_input_handler = NULL;
 
@@ -274,6 +276,40 @@ static ssize_t write_meas_params(struct bt_conn *conn,
     return len;
 }
 
+//Beer mode: one byte, 0 = off, 1 = on
+static ssize_t read_beer_mode(struct bt_conn *conn,
+                              const struct bt_gatt_attr *attr,
+                              void *buf, uint16_t len, uint16_t offset)
+{
+    const uint8_t enabled = beer_mode_get();
+
+    return bt_gatt_attr_read(conn, attr, buf, len, offset, &enabled, sizeof(enabled));
+}
+
+static ssize_t write_beer_mode(struct bt_conn *conn,
+                               const struct bt_gatt_attr *attr,
+                               const void *buf, uint16_t len,
+                               uint16_t offset, uint8_t flags)
+{
+    const uint8_t *enabled = buf;
+
+    if (offset != 0) {
+        return BT_GATT_ERR(BT_ATT_ERR_INVALID_OFFSET);
+    }
+    if (len != sizeof(*enabled)) {
+        return BT_GATT_ERR(BT_ATT_ERR_INVALID_ATTRIBUTE_LEN);
+    }
+    if (*enabled > 1) {
+        return BT_GATT_ERR(BT_ATT_ERR_OUT_OF_RANGE);
+    }
+    //Writes the flash, like the measurement parameters
+    if (!measurement_params_change_allowed()) {
+        return BT_GATT_ERR(BT_ATT_ERR_WRITE_REQ_REJECTED);
+    }
+    beer_mode_set(*enabled == 1);
+    return len;
+}
+
 /* Define custom service */
 BT_GATT_SERVICE_DEFINE(custom_svc,
     BT_GATT_PRIMARY_SERVICE(&custom_service_uuid),                                /*Index 0*/
@@ -328,7 +364,13 @@ BT_GATT_SERVICE_DEFINE(custom_svc,
     BT_GATT_CHARACTERISTIC(&meas_params_char_uuid.uuid,                           /*Index 17-18 (18 is the value)*/
                            BT_GATT_CHRC_READ | BT_GATT_CHRC_WRITE,
                            BT_GATT_PERM_READ | BT_GATT_PERM_WRITE,
-                           read_meas_params, write_meas_params, NULL)
+                           read_meas_params, write_meas_params, NULL),
+
+    /* Beer mode characteristic */
+    BT_GATT_CHARACTERISTIC(&beer_mode_char_uuid.uuid,                             /*Index 19-20 (20 is the value)*/
+                           BT_GATT_CHRC_READ | BT_GATT_CHRC_WRITE,
+                           BT_GATT_PERM_READ | BT_GATT_PERM_WRITE,
+                           read_beer_mode, write_beer_mode, NULL)
 );
 
 

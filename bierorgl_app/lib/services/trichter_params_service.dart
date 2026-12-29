@@ -5,7 +5,7 @@ import '../core/constants.dart';
 import '../models/trichter_diagnostics.dart';
 import 'trichter_connection_service.dart';
 
-/// Access to the characteristic with the measurement parameters.
+/// Access to a characteristic with a setting of the device.
 abstract class ParamsChannel {
   Future<List<int>> read();
   Future<void> write(List<int> bytes);
@@ -24,22 +24,25 @@ class _BleParamsChannel implements ParamsChannel {
 }
 
 /// Null if not connected or if the firmware is too old for the parameters.
-final paramsChannelProvider = Provider<ParamsChannel?>((ref) {
+final paramsChannelProvider = Provider<ParamsChannel?>(
+    (ref) => watchChannel(ref, BleConstants.measurementParamsUuid));
+
+/// The channel to the characteristic [uuid]. Null if not connected or if the
+/// firmware does not have it.
+ParamsChannel? watchChannel(Ref ref, String uuid) {
   final (status, device) = ref.watch(
     trichterConnectionProvider.select((s) => (s.status, s.connectedDevice)),
   );
   if (status != TrichterConnectionStatus.connected || device == null) {
     return null;
   }
-  final characteristic = findMeasurementParamsCharacteristic(
-    device.servicesList,
-  );
+  final characteristic = findCharacteristic(device.servicesList, uuid);
   return characteristic == null ? null : _BleParamsChannel(characteristic);
-});
+}
 
-BluetoothCharacteristic? findMeasurementParamsCharacteristic(
-    List<BluetoothService> services) {
-  final guid = Guid(BleConstants.measurementParamsUuid);
+BluetoothCharacteristic? findCharacteristic(
+    List<BluetoothService> services, String uuid) {
+  final guid = Guid(uuid);
   for (final service in services) {
     for (final characteristic in service.characteristics) {
       if (characteristic.uuid == guid) return characteristic;
