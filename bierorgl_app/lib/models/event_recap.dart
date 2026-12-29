@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:project_camel/models/session.dart';
+import 'package:project_camel/models/volume_filter.dart';
 
 /// Where an event is in time, see EventRecapService.phaseOf.
 enum EventPhase { upcoming, running, over }
@@ -11,7 +12,7 @@ class EventRecap {
   const EventRecap({
     required this.phase,
     required this.runCount,
-    required this.personCount,
+    required this.participants,
     required this.totalVolumeML,
     required this.totalDurationMS,
     required this.mainSizeML,
@@ -23,8 +24,9 @@ class EventRecap {
   final EventPhase phase;
   final int runCount;
 
-  /// Without deleted accounts: nobody knows how many people they were.
-  final int personCount;
+  /// Everyone who drank, most beer first. Without deleted accounts: nobody
+  /// knows how many people they were.
+  final List<Participant> participants;
   final int totalVolumeML;
 
   /// Pure drinking time: the sum of all runs.
@@ -47,6 +49,31 @@ class EventRecap {
   SizePodium? get mainPodium =>
       podiums.where((podium) => podium.sizeML == mainSizeML).firstOrNull;
 
+  int get personCount => participants.length;
+
+  /// Those on the poster to share: 0.5 L, then 0.33 L. If nobody drank either,
+  /// the one of the main size.
+  List<SizePodium> get posterPodiums {
+    final shown = [
+      for (final size in [VolumeFilter.l05, VolumeFilter.l033])
+        ...podiums.where((podium) => podium.sizeML == size.ml),
+    ];
+    if (shown.isNotEmpty) return shown;
+    return [if (mainPodium case final podium?) podium];
+  }
+
+  /// The names of everyone who isn't on one of the [posterPodiums].
+  List<String> get posterLineup {
+    final onPodium = {
+      for (final podium in posterPodiums)
+        for (final run in podium.runs) run.userID,
+    };
+    return [
+      for (final (:userID, :name) in participants)
+        if (!onPodium.contains(userID)) name,
+    ];
+  }
+
   bool get isMultiDay => days.length > 1;
 
   /// With only a few runs, a chart of them says nothing.
@@ -66,6 +93,9 @@ class EventRecap {
     return strongest;
   }
 }
+
+/// Someone who drank at the event. [name] is how to show them, see Session.
+typedef Participant = ({String userID, String name});
 
 /// The best in one size. [runs] are the fastest ones of the up to three fastest
 /// people, fastest first. [race] are those that have a measurement, for the

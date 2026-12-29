@@ -3,6 +3,14 @@ import 'package:flutter/foundation.dart';
 /// Shown for runs whose user account was deleted.
 const deletedUserLabel = 'Gelöschter Nutzer';
 
+/// Marks guests in [User.displayName].
+const _guestMark = ' (Gast)';
+
+/// A [User.displayName] without the mark of guests.
+String withoutGuestMark(String displayName) => displayName.endsWith(_guestMark)
+    ? displayName.substring(0, displayName.length - _guestMark.length)
+    : displayName;
+
 /// One version of a user's profile picture. A new picture has a new version.
 typedef AvatarKey = ({String userId, String version});
 
@@ -45,7 +53,7 @@ class User {
   String get displayName {
     if (isGuest) {
       final name = _nonEmpty(firstName) ?? username ?? 'Gast';
-      return '$name (Gast)';
+      return '$name$_guestMark';
     }
     return username ?? 'Unbekannt';
   }
@@ -100,6 +108,6 @@ const userDisplayNameSql = '''
   CASE
     WHEN u.userID IS NULL THEN '$deletedUserLabel'
     WHEN u.isGuest = 1
-      THEN COALESCE(NULLIF(u.firstname, ''), u.username, 'Gast') || ' (Gast)'
+      THEN COALESCE(NULLIF(u.firstname, ''), u.username, 'Gast') || '$_guestMark'
     ELSE COALESCE(u.username, 'Unbekannt')
   END''';

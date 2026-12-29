@@ -219,6 +219,18 @@ Each step leaves the app working. Run `flutter analyze` and `flutter test` after
   what it checks: the app bar must not change colour while scrolling. It also
   shows how to start the real app with fake providers.
 
+## Poster
+
+The share button in the app bar opens `EventPosterScreen`: the event as a festival
+poster (`EventPoster`, 1080 x 1920 for stories), shared as a PNG. Decided with Tim on
+2026-12-29:
+
+- Podiums for 0.5 L and 0.33 L, only the one there is. Without both, the main size.
+- Everyone else in the lineup below, most beer first. All names may be on it.
+- The coordinates are optional, off by default. No address, no place name.
+- Always the same look, independent of the theme. No awards, no profile pictures.
+- Only the story format for now.
+
 ## Prepared for sharing
 
 Later, a link should open the recap for people without the app. For now this only

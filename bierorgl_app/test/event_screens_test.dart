@@ -31,6 +31,7 @@ import 'package:project_camel/services/trichter_data_handler.dart';
 import 'package:project_camel/services/trichter_scanner_service.dart';
 import 'package:project_camel/theme/success_colors.dart';
 import 'package:project_camel/theme/theme_provider.dart';
+import 'package:project_camel/widgets/event_poster.dart';
 import 'package:project_camel/widgets/event_recap/funnel_painter.dart';
 import 'package:project_camel/widgets/event_recap/own_recap_card.dart';
 import 'package:project_camel/widgets/event_recap/recap_awards.dart';
@@ -40,6 +41,7 @@ import 'package:project_camel/widgets/event_recap/recap_race.dart';
 import 'package:project_camel/widgets/event_recap/recap_timeline.dart';
 import 'package:project_camel/widgets/leaderboard/podium_widget.dart';
 import 'package:project_camel/widgets/selection_list.dart';
+import 'package:share_plus/share_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'sync_service_test.dart' show localSession;
@@ -184,6 +186,19 @@ class _FakeData extends TrichterDataHandler {
   TrichterDataState build() => TrichterDataState();
 }
 
+/// Keeps what would be shared.
+class _Share implements SharePlus {
+  final shared = <ShareParams>[];
+  bool isBroken = false;
+
+  @override
+  Future<ShareResult> share(ShareParams params) async {
+    if (isBroken) throw PlatformException(code: 'broken');
+    shared.add(params);
+    return const ShareResult('', ShareResultStatus.success);
+  }
+}
+
 /// The pixels of the screen from the top down to [height].
 Future<Uint8List> _pixelsAbove(WidgetTester tester, double height) async {
   final screen = tester
@@ -207,6 +222,7 @@ Future<_Events> _openApp(
   bool isAdmin = false,
   List<AppGroup> groups = const [],
   int pending = 0,
+  SharePlus? share,
   ThemeMode mode = ThemeMode.light,
   String tab = 'Events',
 }) async {
@@ -235,6 +251,7 @@ Future<_Events> _openApp(
         appLinksProvider.overrideWithValue(const Stream.empty()),
         databaseHelperProvider.overrideWithValue(_Database(pending)),
         leaderboardUsersProvider.overrideWith((ref) => Stream.value([])),
+        if (share != null) shareProvider.overrideWithValue(share),
         userByIdProvider.overrideWith(
             (ref, id) => Stream.value(User(id: id, username: 'tim'))),
         sessionRepositoryProvider.overrideWithValue(
@@ -937,6 +954,97 @@ void main() {
       expect(units(10000), 'Das ist 1 Kasten.');
       expect(units(14500), 'Das sind 1.5 Kästen.');
       expect(units(20000), 'Das sind 2 Kästen.');
+    });
+  });
+
+  group('poster', () {
+    final openPoster = find.byTooltip('Als Bild teilen');
+    final shareButton = find.widgetWithText(FilledButton, 'Teilen');
+
+    /// Making an image needs real time.
+    Future<void> tapShare(WidgetTester tester) async {
+      await tester.runAsync(() async {
+        await tester.tap(shareButton);
+        for (var i = 0; i < 100; i++) {
+          await tester.pump();
+          if (tester.widget<FilledButton>(shareButton).enabled) break;
+          await Future<void>.delayed(const Duration(milliseconds: 20));
+        }
+      });
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('is shared as an image for a story', (tester) async {
+      final share = _Share();
+      await _openApp(tester,
+          events: [_kirmes], runs: [_run('u1', 3500)], share: share);
+      await _tap(tester, find.text('Kirmes'));
+      await _tap(tester, openPoster);
+      expect(find.byType(EventPoster), findsOneWidget);
+
+      await tapShare(tester);
+      final file = share.shared.single.files!.single;
+      expect(file.mimeType, 'image/png');
+      expect(share.shared.single.fileNameOverrides, ['event.png']);
+      await tester.runAsync(() async {
+        final image = await decodeImageFromList(await file.readAsBytes());
+        expect((image.width, image.height), (1080, 1920));
+        image.dispose();
+      });
+    });
+
+    testWidgets('only has the coordinates if they are switched on',
+        (tester) async {
+      await _openApp(tester, events: [_kirmes], runs: [_run('u1', 3500)]);
+      await _tap(tester, find.text('Kirmes'));
+      await _tap(tester, openPoster);
+      expect(find.textContaining('53.5'), findsNothing);
+      await _tap(tester, find.text('Koordinaten zeigen'));
+      expect(find.text('53.5000° N, 10.0000° E'), findsOneWidget);
+
+      // Off again the next time.
+      await _tap(tester, find.byType(BackButton));
+      await _tap(tester, openPoster);
+      expect(find.textContaining('53.5'), findsNothing);
+    });
+
+    testWidgets('has no switch without a place', (tester) async {
+      await _openApp(tester,
+          events: [const Event(id: 'e', name: 'WG')], runs: [_run('u1', 3500)]);
+      await _tap(tester, find.text('WG'));
+      await _tap(tester, openPoster);
+      expect(find.byType(EventPoster), findsOneWidget);
+      expect(find.byType(SwitchListTile), findsNothing);
+    });
+
+    testWidgets('is not offered without a podium', (tester) async {
+      await _openApp(tester,
+          events: [_kirmes], runs: [localSession('r', userID: null)]);
+      await _tap(tester, find.text('Kirmes'));
+      expect(find.byType(RecapNumbers), findsOneWidget);
+      expect(openPoster, findsNothing);
+    });
+
+    testWidgets('survives that the event is deleted', (tester) async {
+      final repo =
+          await _openApp(tester, events: [_kirmes], runs: [_run('u1', 3500)]);
+      await _tap(tester, find.text('Kirmes'));
+      await _tap(tester, openPoster);
+      repo.remove(_kirmes.id);
+      await tester.pumpAndSettle();
+      expect(find.text('Hier gibt es nichts zu teilen'), findsOneWidget);
+    });
+
+    testWidgets('says if sharing failed', (tester) async {
+      await _openApp(tester,
+          events: [_kirmes],
+          runs: [_run('u1', 3500)],
+          share: _Share()..isBroken = true);
+      await _tap(tester, find.text('Kirmes'));
+      await _tap(tester, openPoster);
+      await tapShare(tester);
+      expect(find.text('Teilen fehlgeschlagen'), findsOneWidget);
+      expect(tester.widget<FilledButton>(shareButton).enabled, isTrue);
     });
   });
 

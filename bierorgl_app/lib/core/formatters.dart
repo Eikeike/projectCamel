@@ -86,6 +86,14 @@ String formatLiters(num ml, {int decimals = 2}) =>
 String formatFlow(num litersPerSecond, {int decimals = 2}) =>
     '${litersPerSecond.toStringAsFixed(decimals)}${unitSpace}L/s';
 
+/// "53.5512° N, 9.9937° E", exact to about 10 m.
+String formatCoordinates(double latitude, double longitude) {
+  String part(double degrees, String positive, String negative) =>
+      '${degrees.abs().toStringAsFixed(4)}° '
+      '${degrees < 0 ? negative : positive}';
+  return '${part(latitude, 'N', 'S')}, ${part(longitude, 'E', 'W')}';
+}
+
 /// "20 %"
 String formatPercent(num percent, {int decimals = 0}) =>
     '${percent.toStringAsFixed(decimals)}$unitSpace%';

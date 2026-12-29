@@ -27,6 +27,7 @@ import 'package:project_camel/services/group_service.dart';
 import 'package:project_camel/services/sync_service.dart';
 import 'package:project_camel/auth/auth_providers.dart';
 import 'package:project_camel/theme/theme_provider.dart';
+import 'package:share_plus/share_plus.dart' show SharePlus;
 
 final syncServiceProvider = Provider<SyncService>((ref) {
   return SyncService(
@@ -159,6 +160,9 @@ final accountServiceProvider = Provider<AccountService>((ref) {
 });
 
 final avatarPickerProvider = Provider<AvatarPicker>((ref) => AvatarPicker());
+
+/// The share sheet of the phone.
+final shareProvider = Provider<SharePlus>((ref) => SharePlus.instance);
 
 final avatarStoreProvider = Provider<AvatarStore>((ref) {
   return AvatarStore(

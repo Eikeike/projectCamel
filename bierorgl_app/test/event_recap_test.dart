@@ -31,6 +31,7 @@ Session run(
       startedAt: at ?? friday(minute),
       valuesJSON: values,
       calibrationFactor: calibration,
+      userDisplayName: user,
     );
 
 /// A steady measurement: [count] ticks, one every [stepMS].
@@ -233,6 +234,46 @@ void main() {
             reason: '$broken');
         expect(podium([a, c]).runs, hasLength(2), reason: '$broken');
       }
+    });
+  });
+
+  group('poster', () {
+    List<int> sizes(EventRecap recap) =>
+        [for (final podium in recap.posterPodiums) podium.sizeML];
+
+    test('has 0.5 L before 0.33 L, however often they were drunk', () {
+      final small = [for (var i = 0; i < 3; i++) run('a', 2000, size: 330)];
+      final koelsch = [for (var i = 0; i < 9; i++) run('b', 900, size: 200)];
+      expect(sizes(recapOf([...small, ...koelsch, run('c', 5000)])), [500, 330]);
+      expect(sizes(recapOf([...small, ...koelsch])), [330]);
+      expect(sizes(recapOf([...koelsch, run('c', 5000)])), [500]);
+    });
+
+    test('has the main size if nobody drank either', () {
+      expect(sizes(recapOf([run('a', 900, size: 200)])), [200]);
+      expect(sizes(recapOf([run('a', 900, size: 250)])), [250]);
+      expect(sizes(recapOf([])), isEmpty);
+      expect(sizes(recapOf([run(null, 900)])), isEmpty);
+    });
+
+    test('has everyone else in the lineup, most beer first', () {
+      final recap = recapOf([
+        run('a', 1000), run('b', 2000), run('c', 3000), // podium 0.5 L
+        run('d', 1000, size: 330), // podium 0.33 L
+        run('one', 9000, minute: 1),
+        run('small', 900, size: 200, minute: 2),
+        run('late', 9000, minute: 4), run('early', 9000, minute: 3),
+        run('two', 8000, minute: 5), run('two', 8000, minute: 6),
+        run('untimed', 0, minute: 7), // was there, but is on no podium
+        run(null, 9000), // nobody to name
+      ]);
+      expect(recap.posterLineup,
+          ['two', 'one', 'early', 'late', 'untimed', 'small']);
+      expect(recap.personCount, 10);
+    });
+
+    test('has nobody in the lineup if all are on a podium', () {
+      expect(recapOf([run('a', 1000), run('b', 2000)]).posterLineup, isEmpty);
     });
   });
 

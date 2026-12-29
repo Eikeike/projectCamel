@@ -6,6 +6,7 @@ import 'package:project_camel/models/event_recap.dart';
 import 'package:project_camel/models/session.dart';
 import 'package:project_camel/providers.dart';
 import 'package:project_camel/screens/event_edit_screen.dart';
+import 'package:project_camel/screens/event_poster_screen.dart';
 import 'package:project_camel/screens/new_session_screen.dart';
 import 'package:project_camel/widgets/event_recap/event_header.dart';
 import 'package:project_camel/widgets/event_recap/own_recap_card.dart';
@@ -31,11 +32,24 @@ class EventDetailScreen extends ConsumerWidget {
     // Only the creator or an admin; the server enforces the same rule.
     final canEdit = event != null &&
         ref.watch(authControllerProvider).canModifyEvent(event);
+    final hasPoster = event != null &&
+        ref.watch(eventRecapProvider(eventId).select(
+            (recap) => recap.value?.recap.posterPodiums.isNotEmpty ?? false));
 
     return Scaffold(
       // No title: the name is the headline below.
       appBar: AppBar(
         actions: [
+          if (hasPoster)
+            IconButton(
+              icon: Icon(Icons.adaptive.share),
+              tooltip: 'Als Bild teilen',
+              onPressed: () => Navigator.push(
+                context,
+                MaterialPageRoute<void>(
+                    builder: (_) => EventPosterScreen(eventId: eventId)),
+              ),
+            ),
           if (canEdit)
             IconButton(
               icon: const Icon(Icons.edit),
