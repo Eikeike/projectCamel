@@ -236,7 +236,9 @@ class _AuthGateState extends ConsumerState<AuthGate> {
   Widget build(BuildContext context) {
     final authState = ref.watch(authControllerProvider);
 
-    if (authState.isLoading) {
+    // Not isLoading: the login screen has to stay while someone logs in, else
+    // their input and the error would be gone.
+    if (authState.isStarting) {
       return const Scaffold(body: Center(child: CircularProgressIndicator()));
     }
 

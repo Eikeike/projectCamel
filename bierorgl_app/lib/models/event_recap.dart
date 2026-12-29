@@ -15,8 +15,7 @@ class EventRecap {
     required this.totalVolumeML,
     required this.totalDurationMS,
     required this.mainSizeML,
-    required this.podium,
-    required this.race,
+    required this.podiums,
     required this.awards,
     required this.days,
   });
@@ -31,21 +30,21 @@ class EventRecap {
   /// Pure drinking time: the sum of all runs.
   final int totalDurationMS;
 
-  /// The size the podium compares. Null if there is no podium.
+  /// The size drunk most often. Null if there is no podium.
   final int? mainSizeML;
 
-  /// The fastest run of the up to three fastest people, fastest first.
-  final List<Session> podium;
-
-  /// The podium runs that have a measurement, for the replay. Empty if there
-  /// are fewer than two.
-  final List<RecapRacer> race;
+  /// One per size somebody drank, smallest first.
+  final List<SizePodium> podiums;
 
   /// The chosen high- and lowlights, in the order of [AwardType].
   final List<RecapAward> awards;
 
   /// The party days with runs, oldest first.
   final List<RecapDay> days;
+
+  /// The one of the main size. Awards and "Dein Abend" go by it.
+  SizePodium? get mainPodium =>
+      podiums.where((podium) => podium.sizeML == mainSizeML).firstOrNull;
 
   bool get isMultiDay => days.length > 1;
 
@@ -66,6 +65,11 @@ class EventRecap {
     return strongest;
   }
 }
+
+/// The best in one size. [runs] are the fastest ones of the up to three fastest
+/// people, fastest first. [race] are those that have a measurement, for the
+/// replay; empty if there are fewer than two.
+typedef SizePodium = ({int sizeML, List<Session> runs, List<RecapRacer> race});
 
 /// A glass of the race. [ticks] are ms since the start signal, [place] is the
 /// one on the podium (not everyone there has a measurement).

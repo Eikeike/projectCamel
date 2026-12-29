@@ -17,6 +17,7 @@ import 'package:project_camel/widgets/pie_chart.dart';
 import 'package:project_camel/widgets/profile_avatar.dart';
 import 'package:project_camel/widgets/section.dart';
 import 'package:project_camel/widgets/session_list.dart';
+import 'package:project_camel/widgets/username_button.dart';
 import '../auth/auth_providers.dart';
 import '../screens/new_session_screen.dart';
 import 'settings_screen.dart';
@@ -425,13 +426,7 @@ class _UserInfoHeader extends StatelessWidget {
               .headlineMedium
               ?.copyWith(fontWeight: FontWeight.bold),
         ),
-        Text(
-          '@$username',
-          style: Theme.of(context)
-              .textTheme
-              .bodyLarge
-              ?.copyWith(color: Theme.of(context).colorScheme.onSurface),
-        ),
+        UsernameButton(user: user),
       ],
     );
   }

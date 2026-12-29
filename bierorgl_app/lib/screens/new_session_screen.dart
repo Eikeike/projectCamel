@@ -6,6 +6,7 @@ import 'package:project_camel/auth/auth_providers.dart';
 import 'package:project_camel/core/formatters.dart';
 import 'package:project_camel/providers.dart';
 import 'package:project_camel/widgets/feedback.dart';
+import 'package:project_camel/widgets/volume_dialog.dart';
 import 'package:uuid/uuid.dart';
 import 'package:project_camel/models/session.dart';
 import 'package:project_camel/models/volume_filter.dart';
@@ -224,6 +225,13 @@ class _SessionScreenState extends ConsumerState<SessionScreen> {
 
     if (state.selectedUserID == null) {
       showSnack(context, 'Wer hat getrichtert? Bitte User wählen.',
+          type: SnackType.error);
+      return;
+    }
+
+    // Runs from before the dialog checked this can still have such a volume.
+    if (state.selectedVolumeML <= 0) {
+      showSnack(context, 'Die Menge muss größer als 0 sein.',
           type: SnackType.error);
       return;
     }
@@ -622,7 +630,7 @@ class _SessionScreenState extends ConsumerState<SessionScreen> {
       onSelected: _isEditing
           ? (s) {
               if (isCustom) {
-                _showCustomVolumeDialog(ref);
+                _askCustomVolume();
               } else {
                 ref.read(sessionStateProvider.notifier).setVolume(ml);
               }
@@ -679,32 +687,9 @@ class _SessionScreenState extends ConsumerState<SessionScreen> {
     );
   }
 
-  void _showCustomVolumeDialog(WidgetRef ref) {
-    final controller = TextEditingController();
-    showDialog(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Eigene Menge (ml)'),
-        content: TextField(
-            controller: controller,
-            keyboardType: TextInputType.number,
-            autofocus: true,
-            decoration: const InputDecoration(suffixText: 'ml')),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text('Abbrechen')),
-          TextButton(
-            onPressed: () {
-              final val = int.tryParse(controller.text);
-              if (val != null)
-                ref.read(sessionStateProvider.notifier).setVolume(val);
-              Navigator.pop(context);
-            },
-            child: const Text('Übernehmen'),
-          ),
-        ],
-      ),
-    );
+  Future<void> _askCustomVolume() async {
+    final ml = await askVolume(context);
+    if (ml == null || !mounted) return;
+    ref.read(sessionStateProvider.notifier).setVolume(ml);
   }
 }

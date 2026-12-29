@@ -33,6 +33,9 @@ class _LoginFormState extends ConsumerState<LoginForm> {
     }
 
     await ref.read(authControllerProvider.notifier).login(email, password);
+    if (!mounted) return;
+    final error = ref.read(authControllerProvider).errorMessage;
+    if (error != null) showSnack(context, error, type: SnackType.error);
   }
 
   @override

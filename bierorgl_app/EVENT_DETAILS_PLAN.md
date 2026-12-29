@@ -15,7 +15,8 @@ An event is usually one evening, but can last several days (Hurricane festival).
 Decided with Tim:
 
 - All ten awards below, and the race replay, are part of the first version.
-- The podium only compares runs of the size drunk most often at the event.
+- A podium only compares runs of one size. It starts with the one drunk most often at
+  the event; chips switch to the other sizes.
 - Sharing the recap by link comes later and is **not** part of this plan
   (see "Prepared for sharing").
 
@@ -96,7 +97,10 @@ without runs, treat it as upcoming. Use the same rule for the green dot in
 ## Podium and race
 
 - Podium: each person's fastest run in the main size, top 3. Reuse `PodiumSession`
-  (`lib/widgets/leaderboard/podium_widget.dart`). Name the size in the heading.
+  (`lib/widgets/leaderboard/podium_widget.dart`). Tapping a step opens the run.
+- Several sizes: a chip for each, smallest first, main size chosen. The race below
+  belongs to the chosen size. Awards and "Dein Abend" always go by the main size.
+  Only one size: no chips, the size is in the heading.
 - Race: a card below the podium with one glass per podium run and a button
   "Rennen starten". The glasses empty in real time along the real measurements,
   each one right below its podium step (2, 1, 3). They stay small. A glass that is

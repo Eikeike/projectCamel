@@ -39,14 +39,11 @@ class EventRecapService {
     final known = _known(all);
     final people = {for (final run in known) run.userID!};
     final mainSize = _mainSize(known);
-    final ranking = _ranking(known, mainSize);
-    final podium = ranking.take(3).toList();
-    final race = [
-      for (final (i, run) in podium.indexed)
-        if (SessionCalculatorService.parseTicks(run.valuesJSON)
-            case final ticks when ticks.isNotEmpty)
-          (place: i + 1, run: run, ticks: ticks),
-    ];
+    final sizes = {
+      for (final run in known)
+        if (_isTimed(run)) run.volumeML,
+    }.toList()
+      ..sort();
     final phase = phaseOf(event, lastRun: all.lastOrNull?.startedAt, now: now);
 
     return EventRecap(
@@ -56,8 +53,7 @@ class EventRecapService {
       totalVolumeML: _volume(all),
       totalDurationMS: all.fold(0, (sum, run) => sum + run.durationMS),
       mainSizeML: mainSize,
-      podium: podium,
-      race: race.length < 2 ? const [] : race,
+      podiums: [for (final size in sizes) _podium(known, size)],
       awards: all.length < _minRunsForAwards ||
               people.length < _minPeopleForAwards
           ? const []
@@ -66,7 +62,7 @@ class EventRecapService {
                   runs: known,
                   earlierRuns: earlierRuns,
                   isOver: phase == EventPhase.over),
-              podium: podium),
+              podium: _ranking(known, mainSize).take(3).toList()),
       days: [
         for (final MapEntry(key: date, value: runs)
             in _groupBy(all, (run) => partyDayOf(run.startedAt)).entries)
@@ -204,6 +200,21 @@ class EventRecapService {
         final byDuration = a.durationMS.compareTo(b.durationMS);
         return byDuration != 0 ? byDuration : _byTime(a, b);
       });
+  }
+
+  static SizePodium _podium(List<Session> runs, int size) {
+    final podium = _ranking(runs, size).take(3).toList();
+    final race = [
+      for (final (i, run) in podium.indexed)
+        if (SessionCalculatorService.parseTicks(run.valuesJSON)
+            case final ticks when ticks.isNotEmpty)
+          (place: i + 1, run: run, ticks: ticks),
+    ];
+    return (
+      sizeML: size,
+      runs: podium,
+      race: race.length < 2 ? const [] : race,
+    );
   }
 
   static List<PersonalBest> _personalBests(

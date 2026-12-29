@@ -431,6 +431,15 @@ void main() {
         find.descendant(
             of: find.byType(section), matching: find.text(keepUnits(text)));
 
+    /// The label of the selected chip, with a normal space.
+    String chosenSize(WidgetTester tester) => tester
+        .widgetList<ChoiceChip>(find.descendant(
+            of: find.byType(RecapPodium), matching: find.byType(ChoiceChip)))
+        .where((chip) => chip.selected)
+        .map((chip) => (chip.label as Text).data!)
+        .single
+        .replaceAll(unitSpace, ' ');
+
     testWidgets('of a finished event', (tester) async {
       await _openApp(tester, events: [
         _kirmes
@@ -450,7 +459,9 @@ void main() {
       expect(find.textContaining(keepUnits('2.8 L in 24 s reiner Trichterzeit')),
           findsOneWidget);
 
-      expect(find.text(keepUnits('Podium (0.5 L)')), findsOneWidget);
+      // Two sizes: the one drunk most often is chosen.
+      expect(find.text('Podium'), findsOneWidget);
+      expect(chosenSize(tester), '0.5 L');
       final podium = tester.widget<PodiumSession>(find.byType(PodiumSession));
       expect(podium.entries.map((r) => r.userID), ['u2', 'u1', 'u3']);
 
@@ -463,6 +474,91 @@ void main() {
           find.text(keepUnits('Neue persönliche Bestzeit (0.5 L): '
               '3.50 s, vorher 3.90 s')),
           findsOneWidget);
+    });
+
+    testWidgets('has a podium and a race for every size', (tester) async {
+      await _openApp(tester, events: [
+        _kirmes
+      ], runs: [
+        _run('u1', 3000), _run('u2', 4000), _run('u3', 5000),
+        _run('u4', 2000, size: 330, values: '[1000,2000]'),
+        _run('u2', 2500, size: 330, values: '[1000,2500]'),
+        _run('u5', 1500, size: 200),
+      ]);
+      await _tap(tester, find.text('Kirmes'));
+      List<String?> podium() => [
+            for (final run in tester
+                .widget<PodiumSession>(find.byType(PodiumSession))
+                .entries)
+              run.userID
+          ];
+      Finder chip(String label) =>
+          find.widgetWithText(ChoiceChip, keepUnits(label));
+
+      expect(podium(), ['u1', 'u2', 'u3']);
+      expect(find.byType(RecapRace), findsNothing);
+
+      await _tap(tester, chip('0.33 L'));
+      expect(chosenSize(tester), '0.33 L');
+      expect(podium(), ['u4', 'u2']);
+      expect(find.byType(RecapRace), findsOneWidget);
+
+      await _tap(tester, chip('Kölsch'));
+      expect(podium(), ['u5']);
+      expect(find.byType(RecapRace), findsNothing);
+      // The rest of the page still goes by the main size.
+      expect(find.text(keepUnits('Platz 1 von 3 (0.5 L)')), findsOneWidget);
+    });
+
+    testWidgets('names the size if there is only one', (tester) async {
+      await _openApp(tester, events: [_kirmes], runs: [_run('u1', 3000)]);
+      await _tap(tester, find.text('Kirmes'));
+      expect(find.text(keepUnits('Podium (0.5 L)')), findsOneWidget);
+      expect(find.byType(ChoiceChip), findsNothing);
+    });
+
+    testWidgets('opens a run from the podium', (tester) async {
+      // The forms ask for the current position; location services are off.
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          const MethodChannel('flutter.baseflow.com/geolocator'),
+          (call) async => false);
+      final runs = [_run('u1', 3000), _run('u2', 4000), _run('u3', 5000)];
+      await _openApp(tester, events: [_kirmes], runs: runs);
+      await _tap(tester, find.text('Kirmes'));
+      // The wide test font doesn't fit the run's screen at phone width.
+      tester.view.physicalSize = const Size(1000, 1600);
+      await tester.pumpAndSettle();
+
+      // Anywhere on a step: the name, and the block below.
+      for (final (target, run) in [
+        (inside(PodiumSession, 'name-u2'), runs[1]),
+        (
+          find.descendant(
+              of: find.byType(PodiumSession),
+              matching: find.byIcon(Icons.emoji_events_outlined)),
+          runs[0]
+        ),
+      ]) {
+        // The tap effect lies on top of what is tapped.
+        await tester.tapAt(tester.getCenter(target));
+        await tester.pumpAndSettle();
+        expect(
+            tester.widget<SessionScreen>(find.byType(SessionScreen)).session!.id,
+            run.id);
+        await tester.pageBack();
+        await tester.pumpAndSettle();
+      }
+    });
+
+    testWidgets('a podium step is one button for screen readers',
+        (tester) async {
+      final semantics = tester.ensureSemantics();
+      await _openApp(tester, events: [_kirmes], runs: [_run('u2', 4000)]);
+      await _tap(tester, find.text('Kirmes'));
+      final step = tester.getSemantics(inside(PodiumSession, 'name-u2'));
+      expect(step.label, contains(formatSeconds(4000)));
+      expect(step, isSemantics(isButton: true, hasTapAction: true));
+      semantics.dispose();
     });
 
     testWidgets('of several days, without an own run', (tester) async {
@@ -856,6 +952,50 @@ void main() {
       });
     });
 
+    testWidgets('an event can not end before it starts', (tester) async {
+      final wrong = Event(
+        id: 'e1',
+        name: 'Kirmes',
+        dateFrom: DateTime(2026, 6, 21, 12),
+        dateTo: DateTime(2026, 6, 19, 12),
+        createdBy: 'u1',
+      );
+      final repo = await _openApp(tester, events: [wrong]);
+      await _tap(tester, find.text('Kirmes'));
+      await _tap(tester, _pencil);
+      expect(find.text('Liegt vor dem Beginn'), findsOneWidget);
+
+      await _tap(tester, find.text('Speichern'));
+      expect(find.text('Das Ende liegt vor dem Beginn!'), findsOneWidget);
+      expect(find.byType(EventEditScreen), findsOneWidget);
+      expect(repo.rows['e1'], same(wrong));
+
+      // The calendar for the end starts with the first day.
+      await _tap(tester, find.widgetWithText(TextField, 'Bis (Datum)'));
+      final calendar =
+          tester.widget<DatePickerDialog>(find.byType(DatePickerDialog));
+      expect(calendar.firstDate, DateTime(2026, 6, 21));
+      expect(calendar.initialDate, DateTime(2026, 6, 21));
+      await _tap(tester, find.text('23'));
+      await _tap(tester, find.text('OK'));
+      expect(find.text('Liegt vor dem Beginn'), findsNothing);
+
+      // Moving the start past the end shows it right away.
+      await _tap(tester, find.widgetWithText(TextField, 'Von (Datum)'));
+      await _tap(tester, find.text('25'));
+      await _tap(tester, find.text('OK'));
+      expect(find.text('Liegt vor dem Beginn'), findsOneWidget);
+      await _tap(tester, find.widgetWithText(TextField, 'Von (Datum)'));
+      await _tap(tester, find.text('23'));
+      await _tap(tester, find.text('OK'));
+
+      // One day is fine.
+      await _tap(tester, find.text('Speichern'));
+      expect(find.byType(EventEditScreen), findsNothing);
+      expect(repo.rows['e1']!.dateFrom, DateTime.utc(2026, 6, 23, 12));
+      expect(repo.rows['e1']!.dateTo, DateTime.utc(2026, 6, 23, 12));
+    });
+
     testWidgets('closing discards the changes', (tester) async {
       final repo = await _openApp(tester, events: [_kirmes]);
       await _tap(tester, find.text('Kirmes'));
@@ -925,6 +1065,39 @@ void main() {
       await _tap(tester,
           find.descendant(of: field, matching: find.text('Bootcamp')));
       expect(find.text('Opas Freunde'), findsWidgets);
+    });
+
+    testWidgets('an own amount has to be more than 0', (tester) async {
+      await _openApp(tester, events: [_kirmes]);
+      await openNewRun(tester);
+      final field = find.descendant(
+          of: find.byType(AlertDialog), matching: find.byType(TextField));
+      final apply = find.widgetWithText(TextButton, 'Übernehmen');
+      bool canApply() => tester.widget<TextButton>(apply).onPressed != null;
+
+      await _tap(tester, find.text('Eigene'));
+      expect(canApply(), isFalse);
+      for (final zero in ['0', '000']) {
+        await tester.enterText(field, zero);
+        await tester.pump();
+        expect(find.text('Muss größer als 0 sein'), findsOneWidget);
+        expect(canApply(), isFalse);
+        await tester.testTextInput.receiveAction(TextInputAction.done);
+        await tester.pumpAndSettle();
+        expect(find.byType(AlertDialog), findsOneWidget);
+      }
+      // Minus, decimals and more digits than make sense can't be entered.
+      await tester.enterText(field, '-2.501234');
+      expect(tester.widget<TextField>(field).controller!.text, '25012');
+
+      await tester.enterText(field, '250');
+      await tester.pump();
+      await _tap(tester, apply);
+      final form = ProviderScope.containerOf(
+              tester.element(find.byType(SessionScreen)))
+          .read(sessionStateProvider);
+      expect(form.selectedVolumeML, 250);
+      expect(find.text(keepUnits('250 ml')), findsOneWidget);
     });
 
     testWidgets('a run right after the start knows the active group',

@@ -13,7 +13,7 @@ import 'package:project_camel/widgets/section.dart';
 class RecapRace extends StatefulWidget {
   const RecapRace({super.key, required this.racers});
 
-  /// See EventRecap.race. Never empty.
+  /// See [SizePodium]. Never empty.
   final List<RecapRacer> racers;
 
   @override

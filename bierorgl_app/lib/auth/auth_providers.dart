@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:project_camel/core/error_text.dart';
 import 'package:project_camel/models/event.dart';
 import 'package:project_camel/models/session.dart';
 import 'package:project_camel/providers.dart';
@@ -6,6 +7,10 @@ import 'package:project_camel/repositories/auth_repository.dart';
 import '../services/database_helper.dart';
 
 class AuthState {
+  /// The app has just been opened and doesn't know yet if someone is logged in.
+  final bool isStarting;
+
+  /// Also while logging in or registering.
   final bool isLoading;
   final String? userId;
 
@@ -18,6 +23,7 @@ class AuthState {
   final String? notice;
 
   const AuthState({
+    this.isStarting = false,
     this.isLoading = false,
     this.userId,
     this.isAdmin = false,
@@ -40,6 +46,7 @@ class AuthState {
   static const _unset = Object();
 
   AuthState copyWith({
+    bool? isStarting,
     bool? isLoading,
     Object? userId = _unset,
     bool? isAdmin,
@@ -47,6 +54,7 @@ class AuthState {
     Object? notice = _unset,
   }) {
     return AuthState(
+      isStarting: isStarting ?? this.isStarting,
       isLoading: isLoading ?? this.isLoading,
       userId: userId == _unset ? this.userId : userId as String?,
       // Logging out (userId: null) always drops admin rights.
@@ -75,7 +83,7 @@ class AuthController extends Notifier<AuthState> {
   @override
   AuthState build() {
     _loadInitialAuthState();
-    return const AuthState(isLoading: true);
+    return const AuthState(isStarting: true, isLoading: true);
   }
 
   Future<void> _loadInitialAuthState() async {
@@ -97,6 +105,7 @@ class AuthController extends Notifier<AuthState> {
 
       if (!ref.mounted) return;
       state = state.copyWith(
+        isStarting: false,
         isLoading: false,
         userId: userId, // null => not logged in
         isAdmin: isAdmin,
@@ -108,6 +117,7 @@ class AuthController extends Notifier<AuthState> {
     } catch (e) {
       if (!ref.mounted) return;
       state = state.copyWith(
+        isStarting: false,
         isLoading: false,
         userId: null,
         errorMessage: e.toString(),
@@ -123,7 +133,10 @@ class AuthController extends Notifier<AuthState> {
     } catch (e) {
       if (!ref.mounted) return;
       state = state.copyWith(
-          isLoading: false, userId: null, errorMessage: e.toString());
+          isLoading: false,
+          userId: null,
+          errorMessage:
+              errorText(e, rejected: 'E-Mail oder Passwort ist falsch.'));
     }
   }
 
@@ -182,9 +195,25 @@ class AuthController extends Notifier<AuthState> {
       state = state.copyWith(
         isLoading: false,
         userId: null,
-        errorMessage: e.toString(),
+        errorMessage: errorText(e, rejected: _whyNotRegistered(e)),
       );
     }
+  }
+
+  static String? _whyNotRegistered(Object error) {
+    final fields = rejectedFields(error);
+    if (fields.contains('email')) {
+      return 'Diese E-Mail-Adresse ist ungültig oder schon registriert.';
+    }
+    if (fields.contains('username')) {
+      return 'Dieser Nutzername ist schon vergeben oder ungültig. Erlaubt sind '
+          'Buchstaben, Ziffern und @ . + - _';
+    }
+    if (fields.contains('password1')) {
+      return 'Das Passwort ist zu einfach. Nimm mindestens 8 Zeichen, nicht '
+          'nur Ziffern.';
+    }
+    return null;
   }
 
   Future<void> requestPasswordReset(String email) async {
@@ -193,7 +222,7 @@ class AuthController extends Notifier<AuthState> {
     try {
       await _authRepository.requestPasswordReset(email: email);
     } catch (e) {
-      state = state.copyWith(errorMessage: e.toString());
+      state = state.copyWith(errorMessage: errorText(e));
     } finally {
       if (ref.mounted) {
         state = state.copyWith(isLoading: false);
