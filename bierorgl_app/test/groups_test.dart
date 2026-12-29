@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 import 'package:project_camel/auth/auth_providers.dart';
 import 'package:project_camel/models/event.dart';
+import 'package:project_camel/models/event_icon.dart';
 import 'package:project_camel/models/leaderboard.dart';
 import 'package:project_camel/models/session.dart';
 import 'package:project_camel/providers.dart';
@@ -125,6 +126,59 @@ void main() {
       };
   Future<Set<String>> names() async =>
       {for (final group in await groups.getGroups()) group.name};
+
+  test('an upgrade from schema 7 keeps everything and learns the icons',
+      () async {
+    await db.close();
+    final dir = await Directory.systemTemp.createTemp('bierorgl_db');
+    addTearDown(() => dir.delete(recursive: true));
+    final path = p.join(dir.path, 'v7.db');
+    // Schema 7 is today's without the icon.
+    final fresh = DatabaseHelper.forTesting(path);
+    final v7 = await fresh.database;
+    await v7.execute('ALTER TABLE Event DROP COLUMN icon');
+    await v7.insert('Event', {
+      'eventID': 'camp',
+      'groupID': 'a',
+      'name': 'Zelten',
+      'syncStatus': 'SYNCED',
+    });
+    await v7.insert('Session', {
+      'sessionID': 'new',
+      'groupID': 'a',
+      'startedAt': '2026-12-22T20:00:00Z',
+      'userID': 'tim',
+      'syncStatus': 'PENDING_CREATE',
+      'localRev': 1,
+    });
+    await v7.update('Metadata',
+        {'dbSequence': 42, 'syncEpoch': 'old', 'groupsLoaded': 1});
+    await v7.setVersion(7);
+    await fresh.close();
+    connect(DatabaseHelper.forTesting(path));
+
+    expect((await events.getEventById('camp'))!.icon, EventIcon.bar);
+    expect(await groupOfRuns(), {'new': 'a'});
+    expect(await db.countPending(), 1);
+    expect(await db.areGroupsLoaded(), isTrue);
+
+    // The entry with the icon was read before the update, when the app didn't
+    // know icons. So the feed has to come from the start again.
+    onGroups = () => [serverGroup('a', ['tim'])];
+    onFeed = (query) {
+      expect((query['since'], query['epoch']), (0, ''));
+      return feedPage([
+        change(1, 'event', 'camp', 'upsert',
+            {'id': 'camp', 'group': 'a', 'name': 'Zelten', 'icon': 'camping'}),
+        change(2, 'session', 'new', 'upsert',
+            {...serverSession('new', user: 'tim'), 'group': 'a'}),
+      ], next: 2, epoch: 'new');
+    };
+    await sync.sync();
+    expect((await events.getEventById('camp'))!.icon, EventIcon.camping);
+    expect(await groupOfRuns(), {'new': 'a'});
+    expect(await db.countPending(), 0);
+  });
 
   group('upgrade from schema 6', () {
     late Directory dir;

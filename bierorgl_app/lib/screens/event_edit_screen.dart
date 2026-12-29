@@ -5,7 +5,9 @@ import 'package:uuid/uuid.dart';
 import 'package:project_camel/auth/auth_providers.dart';
 import 'package:project_camel/core/formatters.dart';
 import 'package:project_camel/models/event.dart';
+import 'package:project_camel/models/event_icon.dart';
 import 'package:project_camel/providers.dart';
+import 'package:project_camel/widgets/event_icon_picker.dart';
 import 'package:project_camel/widgets/feedback.dart';
 import 'package:project_camel/widgets/location_picker.dart';
 import 'package:project_camel/widgets/section.dart';
@@ -26,6 +28,7 @@ class _EventEditScreenState extends ConsumerState<EventEditScreen> {
   late final TextEditingController _dateFromController;
   late final TextEditingController _dateToController;
 
+  late EventIcon _icon;
   LatLng? _selectedLocation;
 
   @override
@@ -36,6 +39,7 @@ class _EventEditScreenState extends ConsumerState<EventEditScreen> {
     _descController = TextEditingController(text: e?.description ?? '');
     _dateFromController = TextEditingController(text: _dateText(e?.dateFrom));
     _dateToController = TextEditingController(text: _dateText(e?.dateTo));
+    _icon = e?.icon ?? EventIcon.bar;
     _selectedLocation = e?.location;
   }
 
@@ -120,6 +124,7 @@ class _EventEditScreenState extends ConsumerState<EventEditScreen> {
       name: _nameController.text,
       description:
           _descController.text.isNotEmpty ? _descController.text : null,
+      icon: _icon,
       dateFrom: _parseDate(_dateFromController.text),
       dateTo: _parseDate(_dateToController.text),
       latitude: _selectedLocation?.latitude,
@@ -190,6 +195,13 @@ class _EventEditScreenState extends ConsumerState<EventEditScreen> {
                           notBefore: _parseDay(_dateFromController.text))),
                 ),
               ],
+            ),
+            const SizedBox(height: 24),
+            const SectionTitle('Icon'),
+            const SizedBox(height: 8),
+            EventIconPicker(
+              selected: _icon,
+              onChanged: (icon) => setState(() => _icon = icon),
             ),
             const SizedBox(height: 24),
             const SectionTitle('Veranstaltungsort'),

@@ -12,6 +12,7 @@ import 'package:project_camel/auth/auth_providers.dart';
 import 'package:project_camel/core/formatters.dart';
 import 'package:project_camel/main.dart';
 import 'package:project_camel/models/event.dart';
+import 'package:project_camel/models/event_icon.dart';
 import 'package:project_camel/models/event_recap.dart';
 import 'package:project_camel/models/group.dart';
 import 'package:project_camel/models/session.dart';
@@ -31,6 +32,8 @@ import 'package:project_camel/services/trichter_data_handler.dart';
 import 'package:project_camel/services/trichter_scanner_service.dart';
 import 'package:project_camel/theme/success_colors.dart';
 import 'package:project_camel/theme/theme_provider.dart';
+import 'package:project_camel/widgets/event_avatar.dart';
+import 'package:project_camel/widgets/event_icon_picker.dart';
 import 'package:project_camel/widgets/event_poster.dart';
 import 'package:project_camel/widgets/event_recap/funnel_painter.dart';
 import 'package:project_camel/widgets/event_recap/own_recap_card.dart';
@@ -41,6 +44,8 @@ import 'package:project_camel/widgets/event_recap/recap_race.dart';
 import 'package:project_camel/widgets/event_recap/recap_timeline.dart';
 import 'package:project_camel/widgets/leaderboard/podium_widget.dart';
 import 'package:project_camel/widgets/selection_list.dart';
+import 'package:project_camel/widgets/session_list_tile.dart';
+import 'package:project_camel/widgets/user_avatar.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -271,6 +276,8 @@ Future<_Events> _openApp(
 }
 
 Future<void> _tap(WidgetTester tester, Finder finder) async {
+  // After entering text, the form first scrolls to the cursor.
+  await tester.pumpAndSettle();
   await tester.ensureVisible(finder);
   await tester.pumpAndSettle();
   await tester.tap(finder);
@@ -361,6 +368,132 @@ void main() {
         expect(await _pixelsAbove(tester, barHeight), before);
       });
     }
+  });
+
+  group('icons', () {
+    final now = DateTime.now();
+    final active = Event(
+        id: 'now', name: 'Läuft', icon: EventIcon.camping, dateFrom: now);
+    final over = Event(
+        id: 'over', name: 'Vorbei', dateFrom: DateTime(2026, 1, 1));
+
+    for (final (mode, colors) in [
+      (ThemeMode.light, SuccessColors.light),
+      (ThemeMode.dark, SuccessColors.dark),
+    ]) {
+      testWidgets('an active event has a green ring ($mode)', (tester) async {
+        await _openApp(tester, events: [active, over], mode: mode);
+        Finder avatar(String name) => find.descendant(
+            of: find.widgetWithText(ListTile, name),
+            matching: find.byType(EventAvatar));
+        BoxBorder? ring(String name) => (tester
+                .widget<DecoratedBox>(find
+                    .descendant(
+                        of: avatar(name), matching: find.byType(DecoratedBox))
+                    .first)
+                .decoration as BoxDecoration)
+            .border;
+
+        expect(ring('Läuft'), Border.all(color: colors.success, width: 3));
+        expect(ring('Vorbei'), isNull);
+        expect(tester.getSize(avatar('Läuft')), const Size.square(40));
+        expect(tester.getSize(avatar('Vorbei')), const Size.square(40));
+        expect(tester.getTopLeft(avatar('Läuft')).dx,
+            tester.getTopLeft(avatar('Vorbei')).dx);
+        expect(
+            find.descendant(
+                of: avatar('Läuft'),
+                matching: find.byIcon(EventIcon.camping.data)),
+            findsOneWidget);
+
+        // Not only the color says it.
+        final semantics = tester.ensureSemantics();
+        expect(find.bySemanticsLabel(RegExp('aktiv[^]*Läuft')), findsOneWidget);
+        expect(find.bySemanticsLabel(RegExp('aktiv')), findsOneWidget);
+        semantics.dispose();
+      });
+    }
+
+    testWidgets('are where the avatar of a run is, in the same size',
+        (tester) async {
+      await _openApp(tester, events: [over], runs: [_run('u1', 3500)]);
+
+      // Relative to the row it is in.
+      (Rect, double) place(Type tile, Type avatar, String title) {
+        final row = tester.getRect(find.byType(tile));
+        final circle = tester.getRect(find.descendant(
+            of: find.byType(tile), matching: find.byType(avatar)));
+        final text = tester.getRect(find.descendant(
+            of: find.byType(tile), matching: find.text(title)));
+        expect(circle.center.dy, closeTo(row.center.dy, 0.5));
+        return (
+          Rect.fromLTWH(circle.left - row.left, 0, circle.width, circle.height),
+          text.left - circle.right,
+        );
+      }
+
+      final event = place(ListTile, EventAvatar, 'Vorbei');
+      await _tap(tester, find.text('Vorbei'));
+      await tester.scrollUntilVisible(find.byType(SessionListTile), 200,
+          scrollable: find.byType(Scrollable).first);
+      await tester.pumpAndSettle(); // the end of the list is stretched
+      expect(event, place(SessionListTile, UserAvatar, 'Lauf'));
+    });
+
+    testWidgets('are chosen in the form, at first a beer', (tester) async {
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          const MethodChannel('flutter.baseflow.com/geolocator'),
+          (call) async => false);
+      EventIcon selected() => tester
+          .widget<EventIconPicker>(find.byType(EventIconPicker))
+          .selected;
+      final repo = await _openApp(tester, events: []);
+      await _tap(tester, find.byType(FloatingActionButton));
+      expect(selected(), EventIcon.bar);
+      for (final icon in EventIcon.values) {
+        expect(find.text(icon.label), findsOneWidget);
+      }
+      // Four in a row.
+      double top(EventIcon icon) => tester.getTopLeft(find.byIcon(icon.data)).dy;
+      expect(top(EventIcon.music), top(EventIcon.bar));
+      expect(top(EventIcon.bbq), greaterThan(top(EventIcon.bar)));
+
+      await tester.enterText(_nameField, 'Hurricane');
+      await _tap(tester, find.text('Festival & Konzert'));
+      expect(selected(), EventIcon.music);
+      final semantics = tester.ensureSemantics();
+      expect(
+          tester.getSemantics(find.text('Festival & Konzert')),
+          isSemantics(isSelected: true, isButton: true));
+      expect(tester.getSemantics(find.text('Kneipe')),
+          isSemantics(isSelected: false, isButton: true));
+      semantics.dispose();
+      await _tap(tester, find.text('Event erstellen'));
+      expect(repo.rows.values.single.icon, EventIcon.music);
+
+      // Editing starts with it, and can change it.
+      await _tap(tester, find.text('Hurricane'));
+      await _tap(tester, _pencil);
+      expect(selected(), EventIcon.music);
+      await _tap(tester, find.text('Camping'));
+      await _tap(tester, find.text('Speichern'));
+      expect(repo.rows.values.single.icon, EventIcon.camping);
+    });
+
+    testWidgets('have room for large text', (tester) async {
+      tester.view.physicalSize = const Size(320, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(MaterialApp(
+        home: MediaQuery(
+          data: const MediaQueryData(textScaler: TextScaler.linear(2)),
+          child: Scaffold(
+            body: EventIconPicker(selected: EventIcon.bar, onChanged: (_) {}),
+          ),
+        ),
+      ));
+      expect(find.byIcon(EventIcon.camping.data), findsOneWidget);
+    });
   });
 
   group('details', () {
@@ -631,14 +764,9 @@ void main() {
           longitude: 10,
         ),
       ]);
-      // Only the running one has a green dot.
-      final dots = tester
-          .widgetList<Container>(find.descendant(
-              of: find.byType(ListView), matching: find.byType(Container)))
-          .map((c) => c.decoration)
-          .whereType<BoxDecoration>()
-          .where((d) => d.color == SuccessColors.light.success);
-      expect(dots, hasLength(1));
+      // Only the running one is marked as active.
+      final avatars = tester.widgetList<EventAvatar>(find.byType(EventAvatar));
+      expect(avatars.where((avatar) => avatar.isActive), hasLength(1));
 
       await _tap(tester, find.text('Läuft'));
       expect(find.text('Zwischenstand'), findsOneWidget);
@@ -1062,6 +1190,9 @@ void main() {
       await _tap(tester, find.text('Event erstellen'));
       expect(find.text('Name fehlt!'), findsOneWidget);
       expect(repo.rows, isEmpty);
+      // The message is on top of the button.
+      await tester.pump(const Duration(seconds: 4));
+      await tester.pumpAndSettle();
 
       await tester.enterText(_nameField, 'Sommerfest');
       await _tap(tester, find.text('Event erstellen'));

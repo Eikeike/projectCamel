@@ -129,7 +129,7 @@ write (debounced) and from the button in the settings.
 Edit `_onCreate` and bump `DatabaseHelper.schemaVersion`. There are no
 upgrade steps: an install with another version drops all tables, recreates
 them and pulls everything again from cursor 0. Rows that were never uploaded
-are lost; that is accepted. The one exception is 6 to 7 (groups), which keeps
-all rows and only pulls again. Write values with `upsertRow`,
+are lost; that is accepted. The exceptions are the steps from 6 (groups) and from 7
+(event icons), which keep all rows and only pull again. Write values with `upsertRow`,
 never `ConflictAlgorithm.replace` (it deletes and re-inserts the row, which
 resets columns such as `localRev`).

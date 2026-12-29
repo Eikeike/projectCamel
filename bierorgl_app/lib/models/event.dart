@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:latlong2/latlong.dart';
+import 'package:project_camel/models/event_icon.dart';
 
 @immutable
 class Event {
@@ -10,6 +11,7 @@ class Event {
   final String? groupID;
   final String name;
   final String? description;
+  final EventIcon icon;
   final DateTime? dateFrom;
   final DateTime? dateTo;
   final double? latitude;
@@ -24,6 +26,7 @@ class Event {
     this.groupID,
     required this.name,
     this.description,
+    this.icon = EventIcon.bar,
     this.dateFrom,
     this.dateTo,
     this.latitude,
@@ -44,6 +47,7 @@ class Event {
         groupID: row['groupID'] as String?,
         name: row['name'] as String? ?? '',
         description: row['description'] as String?,
+        icon: EventIcon.fromName(row['icon']),
         dateFrom: _parseDate(row['dateFrom']),
         dateTo: _parseDate(row['dateTo']),
         latitude: (row['latitude'] as num?)?.toDouble(),
@@ -57,6 +61,7 @@ class Event {
         'groupID': groupID,
         'name': name,
         'description': description,
+        'icon': icon.name,
         // UTC, like Session.startedAt. Display code calls .toLocal().
         'dateFrom': dateFrom?.toUtc().toIso8601String(),
         'dateTo': dateTo?.toUtc().toIso8601String(),
@@ -76,6 +81,7 @@ class Event {
       groupID: json['group'] as String?,
       name: (json['name'] as String?) ?? '',
       description: json['description'] as String?,
+      icon: EventIcon.fromName(json['icon']),
       dateFrom: _parseDate(json['date_from']),
       dateTo: _parseDate(json['date_to']),
       latitude: (json['latitude'] as num?)?.toDouble(),
@@ -90,6 +96,7 @@ class Event {
         if (groupID != null) 'group': groupID,
         'name': name,
         'description': description,
+        'icon': icon.name,
         'date_from': dateFrom?.toUtc().toIso8601String(),
         'date_to': dateTo?.toUtc().toIso8601String(),
         'latitude': latitude,

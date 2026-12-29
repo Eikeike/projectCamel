@@ -21,7 +21,7 @@ class DatabaseHelper {
   @visibleForTesting
   DatabaseHelper.forTesting(String path) : this._(path);
 
-  static const schemaVersion = 7;
+  static const schemaVersion = 8;
 
   final String? _path;
   Database? _database;
@@ -70,18 +70,21 @@ class DatabaseHelper {
   // The local database is a copy of the server. To change the schema: edit
   // _onCreate and bump [schemaVersion]. Existing installs then drop all
   // tables and pull everything again (cursor 0). Rows that were never
-  // uploaded are lost; that is accepted. The step from 6 to 7 is the
-  // exception, it keeps them.
+  // uploaded are lost; that is accepted. The steps from 6 (groups) and 7
+  // (event icons) are the exception, they keep them.
 
   Future<void> _upgrade(Database db, int oldVersion, int newVersion) async {
-    if (oldVersion != 6) return _rebuild(db, oldVersion, newVersion);
-    await db.execute('ALTER TABLE Event ADD COLUMN groupID TEXT');
-    await db.execute('ALTER TABLE Session ADD COLUMN groupID TEXT');
-    await db.execute('ALTER TABLE Metadata '
-        'ADD COLUMN groupsLoaded INTEGER NOT NULL DEFAULT 0');
-    await _createGroups(db);
-    // Pull everything again to learn the groups of the rows we have. Nothing
-    // disappears meanwhile, see "Full resync" below.
+    if (oldVersion < 6) return _rebuild(db, oldVersion, newVersion);
+    if (oldVersion < 7) {
+      await db.execute('ALTER TABLE Event ADD COLUMN groupID TEXT');
+      await db.execute('ALTER TABLE Session ADD COLUMN groupID TEXT');
+      await db.execute('ALTER TABLE Metadata '
+          'ADD COLUMN groupsLoaded INTEGER NOT NULL DEFAULT 0');
+      await _createGroups(db);
+    }
+    await db.execute('ALTER TABLE Event ADD COLUMN icon TEXT');
+    // Pull everything again to learn the groups and icons of the rows we have.
+    // Nothing disappears meanwhile, see "Full resync" below.
     await db.delete('ResyncSeen');
     await _setMetadata({'dbSequence': 0, 'syncEpoch': null, 'resyncPending': 1},
         executor: db);
@@ -119,6 +122,7 @@ class DatabaseHelper {
         groupID TEXT,
         name TEXT,
         description TEXT,
+        icon TEXT,
         dateFrom TEXT,
         dateTo TEXT,
         latitude REAL,
