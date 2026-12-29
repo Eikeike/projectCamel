@@ -6,6 +6,7 @@ import '../models/trichter_diagnostics.dart';
 import '../services/trichter_data_handler.dart';
 import '../services/trichter_params_service.dart';
 
+/// Pops with true if the measurement should be saved as a normal session.
 class DebugMeasurementScreen extends ConsumerStatefulWidget {
   const DebugMeasurementScreen({
     required this.measurement,
@@ -109,6 +110,14 @@ class _DebugMeasurementScreenState
             ],
           ),
         )),
+      ),
+      bottomNavigationBar: SafeArea(
+        minimum: const EdgeInsets.all(20),
+        child: FilledButton.icon(
+          onPressed: () => Navigator.pop(context, true),
+          icon: const Icon(Icons.save),
+          label: const Text('Als Session speichern'),
+        ),
       ),
     );
   }
