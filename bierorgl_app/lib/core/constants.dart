@@ -73,6 +73,10 @@ abstract class BleConstants {
   // UUID für den Temperaturwert
   static const temperatureUuid = "7f2a1c40-9d35-4e58-b6aa-3d8ef0a12c55";
 
+  // Zähler verlorener Ticks und Messparameter (nur Debug-Modus)
+  static const diagnosticsUuid = "2c8e4b17-6fd0-4a93-8e21-90b7c5d3e4f6";
+  static const measurementParamsUuid = "5ba93e62-14c7-4d0f-a3b8-67e1f2098d4c";
+
   // UUID für State Machine
   static const statusUuid = "9b6d1c3a-91a2-4f23-8c11-1a2b3c4d5e6f";
 

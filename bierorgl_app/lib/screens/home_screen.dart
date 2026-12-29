@@ -47,6 +47,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               rawTicks: data.rawTicks,
               durationMS: data.lastDurationMS,
               volumeCalibrationFactor: data.volumeCalibrationFactor,
+              diagnostics: data.diagnostics,
             ),
           )
         : SessionScreen(

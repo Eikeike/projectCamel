@@ -78,3 +78,21 @@ int read_counter_from_rom(uint16_t *counter_value)
 	*counter_value = (uint16_t)global_calibration_value;
 	return err;
 }
+
+
+int memory_read(uint16_t id, void *data, size_t len)
+{
+	return nvs_read(&fs, id, data, len);
+}
+
+
+int memory_write(uint16_t id, const void *data, size_t len)
+{
+	return nvs_write(&fs, id, data, len);
+}
+
+
+int memory_delete(uint16_t id)
+{
+	return nvs_delete(&fs, id);
+}

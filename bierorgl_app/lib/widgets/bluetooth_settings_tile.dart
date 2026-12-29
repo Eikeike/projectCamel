@@ -4,6 +4,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 // Stelle sicher, dass diese Pfade zu deinem Projekt passen:
 import '../services/trichter_scanner_service.dart';
 import '../services/trichter_connection_service.dart';
+import '../services/debug_mode_provider.dart';
+import '../services/trichter_params_service.dart';
+import 'measurement_params_dialog.dart';
 
 class BluetoothSettingsTile extends ConsumerWidget {
   const BluetoothSettingsTile({super.key});
@@ -306,6 +309,17 @@ class BluetoothSettingsTile extends ConsumerWidget {
                       ?.copyWith(fontWeight: FontWeight.bold),
                 ),
               ),
+              if (ref.watch(debugModeProvider) &&
+                  ref.watch(paramsChannelProvider) != null)
+                IconButton(
+                  onPressed: () => showDialog<void>(
+                    context: context,
+                    builder: (_) => const MeasurementParamsDialog(),
+                  ),
+                  icon: const Icon(Icons.settings),
+                  tooltip: 'Messparameter',
+                  visualDensity: VisualDensity.compact,
+                ),
             ],
           ),
 

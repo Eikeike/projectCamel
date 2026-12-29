@@ -9,11 +9,14 @@
 #include <zephyr/drivers/flash.h>
 #include <zephyr/storage/flash_map.h>
 #include <zephyr/settings/settings.h>
+#include <zephyr/sys/byteorder.h>
 #include "bluetooth.h"
 #include "state_machine.h"
 #include "memory.h"
 #include "bluetooth_common.h"
 #include "bluetooth_advertising.h"
+#include "meas_params.h"
+#include "runtime.h"
 
 #define MAX_TIMESTAMPS          300
 #define CHUNK_SIZE              10
@@ -88,13 +91,21 @@ static uint8_t tx_buffer[sizeof(struct ble_packet_header) + MAX_SDU_SIZE_BYTE];
 
 static StateID_t g_remote_state;
 static int32_t g_temperature_milli_c = INT32_MIN;
+static struct measurement_diagnostics g_diagnostics;
 bool g_is_valid_calibration_attempt = false;
+
+//Measurement parameters. Write: command, then for SET the values. Read: status, then the values
+#define PARAMS_CMD_SET              0x01
+#define PARAMS_CMD_RESTORE_DEFAULTS 0x02
+#define PARAMS_PACKET_SIZE          6   //command or status (1), min_ticks (1), window_ms (2), end_timeout_ms (2)
 
 static struct bt_uuid_128 custom_service_uuid = BT_UUID_INIT_128(BT_UUID_CUSTOM_SERVICE_VAL);
 static struct bt_uuid_128 drinking_char_uuid = BT_UUID_INIT_128(BT_UUID_ARRAY_CHARACTERISTIC_VAL);
 static struct bt_uuid_128 time_constant_char_uuid = BT_UUID_INIT_128(BT_UUID_CALIB_CHAR_VAL);
 static struct bt_uuid_128 remote_state_char_uuid = BT_UUID_INIT_128(BT_UUID_REMOTE_STATE_CHAR_VAL);
 static struct bt_uuid_128 temperature_char_uuid = BT_UUID_INIT_128(BT_UUID_TEMPERATURE_CHAR_VAL);
+static struct bt_uuid_128 diagnostics_char_uuid = BT_UUID_INIT_128(BT_UUID_DIAGNOSTICS_CHAR_VAL);
+static struct bt_uuid_128 meas_params_char_uuid = BT_UUID_INIT_128(BT_UUID_MEAS_PARAMS_CHAR_VAL);
 
 static RemoteStateInputHandler g_remote_input_handler = NULL;
 
@@ -197,6 +208,72 @@ static ssize_t read_temperature(struct bt_conn *conn,
                              sizeof(g_temperature_milli_c));
 }
 
+static ssize_t read_diagnostics(struct bt_conn *conn,
+                                const struct bt_gatt_attr *attr,
+                                void *buf, uint16_t len, uint16_t offset)
+{
+    return bt_gatt_attr_read(conn, attr, buf, len, offset,
+                             &g_diagnostics, sizeof(g_diagnostics));
+}
+
+static ssize_t read_meas_params(struct bt_conn *conn,
+                                const struct bt_gatt_attr *attr,
+                                void *buf, uint16_t len, uint16_t offset)
+{
+    const struct meas_params params = meas_params_get();
+    uint8_t packet[PARAMS_PACKET_SIZE];
+
+    packet[0] = meas_params_get_status();
+    packet[1] = params.min_ticks;
+    sys_put_le16(params.window_ms, &packet[2]);
+    sys_put_le16(params.end_timeout_ms, &packet[4]);
+    return bt_gatt_attr_read(conn, attr, buf, len, offset, packet, sizeof(packet));
+}
+
+static ssize_t write_meas_params(struct bt_conn *conn,
+                                 const struct bt_gatt_attr *attr,
+                                 const void *buf, uint16_t len,
+                                 uint16_t offset, uint8_t flags)
+{
+    const uint8_t *packet = buf;
+
+    if (offset != 0) {
+        return BT_GATT_ERR(BT_ATT_ERR_INVALID_OFFSET);
+    }
+    if (len < 1) {
+        return BT_GATT_ERR(BT_ATT_ERR_INVALID_ATTRIBUTE_LEN);
+    }
+    if (!measurement_params_change_allowed()) {
+        return BT_GATT_ERR(BT_ATT_ERR_WRITE_REQ_REJECTED);
+    }
+
+    switch (packet[0]) {
+    case PARAMS_CMD_SET: {
+        if (len != PARAMS_PACKET_SIZE) {
+            return BT_GATT_ERR(BT_ATT_ERR_INVALID_ATTRIBUTE_LEN);
+        }
+        const struct meas_params params = {
+            .min_ticks = packet[1],
+            .window_ms = sys_get_le16(&packet[2]),
+            .end_timeout_ms = sys_get_le16(&packet[4]),
+        };
+        if (meas_params_set(&params) != 0) {
+            return BT_GATT_ERR(BT_ATT_ERR_OUT_OF_RANGE);
+        }
+        break;
+    }
+    case PARAMS_CMD_RESTORE_DEFAULTS:
+        if (len != 1) {
+            return BT_GATT_ERR(BT_ATT_ERR_INVALID_ATTRIBUTE_LEN);
+        }
+        meas_params_restore_defaults();
+        break;
+    default:
+        return BT_GATT_ERR(BT_ATT_ERR_OUT_OF_RANGE);
+    }
+    return len;
+}
+
 /* Define custom service */
 BT_GATT_SERVICE_DEFINE(custom_svc,
     BT_GATT_PRIMARY_SERVICE(&custom_service_uuid),                                /*Index 0*/
@@ -237,8 +314,21 @@ BT_GATT_SERVICE_DEFINE(custom_svc,
     BT_GATT_CHARACTERISTIC(&temperature_char_uuid.uuid,
                            BT_GATT_CHRC_READ | BT_GATT_CHRC_NOTIFY,
                            BT_GATT_PERM_READ,
-                           read_temperature, NULL, NULL),
-    BT_GATT_CCC(ccc_cfg_changed, BT_GATT_PERM_READ | BT_GATT_PERM_WRITE)
+                           read_temperature, NULL, NULL),                         /*Index 11-12 (12 is the value)*/
+    BT_GATT_CCC(ccc_cfg_changed, BT_GATT_PERM_READ | BT_GATT_PERM_WRITE),         /*Index 13*/
+
+    /* Diagnostics characteristic. No ccc_cfg_changed: it would stop a running transmission on unsubscribe */
+    BT_GATT_CHARACTERISTIC(&diagnostics_char_uuid.uuid,                           /*Index 14-15 (15 is the value)*/
+                           BT_GATT_CHRC_READ | BT_GATT_CHRC_NOTIFY,
+                           BT_GATT_PERM_READ,
+                           read_diagnostics, NULL, NULL),
+    BT_GATT_CCC(NULL, BT_GATT_PERM_READ | BT_GATT_PERM_WRITE),                    /*Index 16*/
+
+    /* Measurement parameters characteristic */
+    BT_GATT_CHARACTERISTIC(&meas_params_char_uuid.uuid,                           /*Index 17-18 (18 is the value)*/
+                           BT_GATT_CHRC_READ | BT_GATT_CHRC_WRITE,
+                           BT_GATT_PERM_READ | BT_GATT_PERM_WRITE,
+                           read_meas_params, write_meas_params, NULL)
 );
 
 
@@ -273,6 +363,20 @@ void ble_temperature_notifier(int32_t temperature_milli_c)
                    &custom_svc.attrs[12],
                    &g_temperature_milli_c,
                    sizeof(g_temperature_milli_c));
+}
+
+void ble_diagnostics_notifier(const struct measurement_diagnostics *diagnostics)
+{
+    g_diagnostics = *diagnostics;
+
+    if (!g_is_connected || !g_bulk_service.current_conn) {
+        return;
+    }
+
+    bt_gatt_notify(g_bulk_service.current_conn,
+                   &custom_svc.attrs[15],
+                   &g_diagnostics,
+                   sizeof(g_diagnostics));
 }
 
 // Connection callbacks

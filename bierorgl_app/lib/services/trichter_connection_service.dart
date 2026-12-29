@@ -3,6 +3,8 @@ import 'package:flutter_blue_plus/flutter_blue_plus.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'dart:io';
 import '../core/constants.dart';
+import 'debug_mode_provider.dart';
+import 'trichter_params_service.dart';
 
 // ==========================================
 // STATE DEFINITIONS
@@ -298,7 +300,18 @@ Future<void> disconnect() async {
     if (_stateMachineInitialized) return;
     _stateMachineInitialized = true;
 
-    final services = await device.discoverServices();
+    var services = await device.discoverServices();
+
+    // Android can remember the characteristics from before a firmware update.
+    // Only the debug mode needs the new ones, so nobody else has to wait.
+    if (Platform.isAndroid &&
+        ref.read(debugModeProvider) &&
+        findMeasurementParamsCharacteristic(services) == null) {
+      try {
+        await device.clearGattCache();
+      } catch (_) {}
+      services = await device.discoverServices();
+    }
 
     BluetoothService? targetService;
     for (final s in services) {

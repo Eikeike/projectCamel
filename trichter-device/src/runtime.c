@@ -15,6 +15,7 @@
 #include "fsm_core.h"
 #include "bluetooth.h"
 #include "memory.h"
+#include "meas_params.h"
 #include "zephyr/drivers/gpio.h"
 #include "zephyr/kernel.h"
 #include "bluetooth_advertising.h"
@@ -27,6 +28,7 @@
 #define MEASUREMENT_TEMP_SAMPLE_COUNT 5
 static volatile uint32_t g_timestamps[TICKS_PER_LTR];
 static volatile uint16_t g_timestamp_idx_to_write = 0;
+static volatile uint32_t g_last_tick = 0; //Last tick seen, also if it was not stored because the buffer is full
 
 #define TIMER_VALUE_MAX 				0xFFFFFFFF
 
@@ -38,8 +40,22 @@ static uint64_t last_timestamp_blink = 0;
 static uint8_t is_running = false;
 static uint8_t party_mode = false;
 static bool g_valid_calibration = false;
-#define SENSOR_QUALIFICATION_BURST_WINDOW_MS	K_MSEC(150)
-#define MIN_TIMESTAMPS_IN_BURST_WINDOW			3
+
+//Copied at the first tick, so that they stay the same during a measurement
+static struct meas_params g_run_params;
+
+//From the end of a measurement until READY. Ticks are only counted then, the timestamps still have to be sent
+static volatile bool g_run_ended = false;
+
+#define DIAGNOSTICS_NOTIFY_PERIOD_MS	250
+static struct measurement_diagnostics g_diagnostics; //Last finished measurement
+static struct measurement_diagnostics g_diagnostics_sent;
+static int64_t g_diagnostics_sent_at = 0;
+//Current measurement
+static uint16_t g_discarded_start = 0;
+static uint16_t g_discarded_attempts = 0;
+static uint16_t g_buffer_full = 0;
+static uint32_t g_last_tick_uptime_ms = 0;
 
 static bool start_sent = false;
 
@@ -95,21 +111,78 @@ void init_measurement_temperature(void)
 }
 
 
+static void increment_saturated(uint16_t *counter)
+{
+	if (*counter < UINT16_MAX) (*counter)++;
+}
+
+
+static void reset_discarded_counters(void)
+{
+	g_discarded_start = 0;
+	g_discarded_attempts = 0;
+}
+
+
 void sensor_triggered_isr(const struct device *dev, struct gpio_callback *cb, unsigned int pins)
 {
+	if (g_run_ended)
+	{
+		increment_saturated(&g_diagnostics.after_end);
+		return;
+	}
+
+	uint32_t now = k_uptime_get_32();
 	if (!is_running)
 	{
+		g_run_params = meas_params_get();
+		if (now - g_last_tick_uptime_ms > g_run_params.end_timeout_ms)
+		{
+			//The ticks discarded before do not belong to this flow
+			reset_discarded_counters();
+		}
+		g_buffer_full = 0;
 		timer_reset();
 		nrf_timer_task_trigger(NRF_TIMER2, NRF_TIMER_TASK_START); //starts timer in free running mode
-		k_work_schedule(&sensor_qualification_work, SENSOR_QUALIFICATION_BURST_WINDOW_MS);
+		k_work_schedule(&sensor_qualification_work, K_MSEC(g_run_params.window_ms));
 		is_running = true;
 	}
-	if (g_timestamp_idx_to_write < TICKS_PER_LTR && is_running)
+	g_last_tick_uptime_ms = now;
+	g_last_tick = nrf_timer_cc_get(NRF_TIMER2, 1); //Read value on channel 1
+	if (g_timestamp_idx_to_write < TICKS_PER_LTR)
 	{
-		g_timestamps[g_timestamp_idx_to_write] = nrf_timer_cc_get(NRF_TIMER2, 1); //Read value on channel 1
+		g_timestamps[g_timestamp_idx_to_write] = g_last_tick;
 		printk("Sensor pressed at %d\n", g_timestamps[g_timestamp_idx_to_write]);
 		g_timestamp_idx_to_write++;
+	} else {
+		increment_saturated(&g_buffer_full);
 	}
+}
+
+
+bool measurement_params_change_allowed(void)
+{
+	StateID_t state = g_stateMachine.current->id;
+	return (state == STATE_IDLE || state == STATE_READY) && !is_running;
+}
+
+
+/*
+Send the diagnostics if they changed. Not from ISRs
+*/
+static void publish_diagnostics(bool immediately)
+{
+	unsigned int key = irq_lock();
+	struct measurement_diagnostics current = g_diagnostics;
+	irq_unlock(key);
+
+	int64_t now = k_uptime_get();
+	if (memcmp(&current, &g_diagnostics_sent, sizeof(current)) == 0) return;
+	if (!immediately && now - g_diagnostics_sent_at < DIAGNOSTICS_NOTIFY_PERIOD_MS) return;
+
+	g_diagnostics_sent = current;
+	g_diagnostics_sent_at = now;
+	ble_diagnostics_notifier(&current);
 }
 
 
@@ -117,18 +190,38 @@ void sensor_triggered_isr(const struct device *dev, struct gpio_callback *cb, un
 void reset_sensor_run_state()
 {
     is_running = false;
+    g_run_ended = false;
     k_work_cancel_delayable(&sensor_qualification_work);
     g_valid_calibration = false;
 }
 
 
 /*
-This is hit 150ms after the very first interrupt, if this is not a detected burst, return like nothing happened
+This is hit window_ms after the very first interrupt, if this is not a detected burst, return like nothing happened
 */
 static void sensor_qualification_handler(struct k_work *work)
 {
-	printk("Handler executing with timestamps received = %d", g_timestamp_idx_to_write);
-	if (g_timestamp_idx_to_write >= MIN_TIMESTAMPS_IN_BURST_WINDOW)
+	//Locked, so that no tick comes in between checking, counting and discarding
+	unsigned int key = irq_lock();
+	uint16_t received = g_timestamp_idx_to_write;
+	if (!is_running)
+	{
+		//Reset in the meantime
+		irq_unlock(key);
+		return;
+	}
+	bool qualified = received >= g_run_params.min_ticks;
+	if (!qualified)
+	{
+		g_discarded_start = MIN(g_discarded_start + received, UINT16_MAX);
+		increment_saturated(&g_discarded_attempts);
+		reset_sensor_run_state();
+		timer_reset();
+	}
+	irq_unlock(key);
+
+	printk("Handler executing with timestamps received = %d\n", received);
+	if (qualified)
 	{
 		if (g_stateMachine.current->id != STATE_CALIBRATING)
 		{
@@ -136,11 +229,6 @@ static void sensor_qualification_handler(struct k_work *work)
 		} else {
 			g_valid_calibration = true;
 		}
-	} else {
-		unsigned int key = irq_lock();
-		reset_sensor_run_state();
-		irq_unlock(key);
-		timer_reset();
 	}
 }
 
@@ -332,14 +420,11 @@ uint8_t RunningEntry(void)
 uint8_t RunningRun(void)
 {
 	uint32_t current_timestamp = TIMER_VALUE_MAX;
-	uint32_t last_saved_timestamp = 0;
-	
+	//Read before the capture. A tick in between would otherwise be newer than current_timestamp and diff would underflow
+	uint32_t last_tick = g_last_tick;
 
 	nrf_timer_task_trigger(NRF_TIMER2, NRF_TIMER_TASK_CAPTURE0); //sensor data on channel 1, task on channel 0
 	current_timestamp = nrf_timer_cc_get(NRF_TIMER2, 0); //Capture is done via PPI
-	unsigned int key = irq_lock();
-	last_saved_timestamp = g_timestamps[g_timestamp_idx_to_write - 1];
-	irq_unlock(key);
 	//printk("Got timerValue %d\n" , current_timestamp);
 
 	uint64_t uS = current_timestamp * TIMER_TICK_DURATION_US; //timetamp to microseconds (1 step = 8uS)
@@ -353,10 +438,10 @@ uint8_t RunningRun(void)
 
 	if (g_timestamp_idx_to_write > 0)
 	{
-		uint32_t diff = current_timestamp - last_saved_timestamp;
+		uint32_t diff = current_timestamp - last_tick;
 		//printk("Diffed to %d\n", diff);
 		
-		if (diff  >= TIMER_TIMEOUT_TIMESTAMP_DIFF)
+		if (diff  >= TIMER_TICKS_FROM_MS(g_run_params.end_timeout_ms))
 		{
 			fsm_transition(STATE_SENDING);
 		}
@@ -368,8 +453,18 @@ uint8_t RunningRun(void)
 
 uint8_t RunningExit(void)
 {
+	unsigned int key = irq_lock();
 	nrf_timer_task_trigger(NRF_TIMER2, NRF_TIMER_TASK_STOP);
 	is_running = false;
+	g_run_ended = true;
+	g_diagnostics = (struct measurement_diagnostics) {
+		.discarded_start = g_discarded_start,
+		.discarded_attempts = g_discarded_attempts,
+		.after_end = 0,
+		.buffer_full = g_buffer_full,
+	};
+	reset_discarded_counters();
+	irq_unlock(key);
 	printk("Called RunningExit\n");
 	return ERR_NONE;
 };
@@ -377,6 +472,7 @@ uint8_t RunningExit(void)
 uint8_t CalibEntry(void)
 {
 	tm1637_display_cal(5);
+	g_run_params = meas_params_get();
 	timer_reset();
 	g_calib_attempt_notifier(false);
 	g_stateMachine.period_ms = FSM_PERIOD_FAST_MS;
@@ -388,16 +484,12 @@ uint8_t CalibEntry(void)
 uint8_t CalibRun(void)
 {
 	uint32_t current_timestamp = TIMER_VALUE_MAX;
-	uint32_t last_saved_timestamp = 0;
+	uint32_t last_tick = g_last_tick; //Before the capture, see RunningRun
 	
 	nrf_timer_task_trigger(NRF_TIMER2, NRF_TIMER_TASK_CAPTURE0); //sensor data on channel 1, task on channel 0
 	current_timestamp = nrf_timer_cc_get(NRF_TIMER2, 0); //Capture is done via PPI
-	if (g_timestamp_idx_to_write >= MIN_TIMESTAMPS_IN_BURST_WINDOW)
+	if (g_timestamp_idx_to_write >= g_run_params.min_ticks)
 	{
-		unsigned int key = irq_lock();
-		last_saved_timestamp = g_timestamps[g_timestamp_idx_to_write - 1];
-		irq_unlock(key);
-
 		uint8_t digits[4];
 		digits[3] = (uint8_t)g_timestamp_idx_to_write % 10; //1
 		digits[2] = (uint8_t)(g_timestamp_idx_to_write / 10) % 10; //10
@@ -405,10 +497,10 @@ uint8_t CalibRun(void)
 		digits[0] = (uint8_t)(g_timestamp_idx_to_write / 1000) % 10; //1000
 
 		tm1637_display_digits(digits, 4, TM1637_BRIGHTNESS_MID, 5); //dot at 5 = no dot
-		uint32_t diff = current_timestamp - last_saved_timestamp;
+		uint32_t diff = current_timestamp - last_tick;
 		printk("Diffed to %d\n", diff);
 		
-		if (diff  >= TIMER_TIMEOUT_TIMESTAMP_DIFF)
+		if (diff  >= TIMER_TICKS_FROM_MS(g_run_params.end_timeout_ms))
 		{
 			global_calibration_value = g_timestamp_idx_to_write;
 			fsm_transition(STATE_READY);
@@ -422,6 +514,7 @@ uint8_t CalibExit(void)
 {
 	is_running = false;
 	nrf_timer_task_trigger(NRF_TIMER2, NRF_TIMER_TASK_STOP);
+	reset_discarded_counters();
 	bool valid_calib_attempt = g_valid_calibration && global_calibration_value <= 400 && global_calibration_value >= 100;
 	g_calib_attempt_notifier(valid_calib_attempt);
 	if (valid_calib_attempt)
@@ -464,6 +557,9 @@ uint8_t SendingEntry(void)
 	tm1637_display_digits(digits, 4, 7, 1);
 	//start a 10s timer
 	k_timer_start(&fsm_timer, K_SECONDS(30), K_NO_WAIT);
+
+	//Before the timestamps, so that the app has them when it shows the result
+	publish_diagnostics(true);
 
 	#ifdef PRINT_TIMESTAMPS_IN_CONSOLE
 	print_all_timestamps();
@@ -509,6 +605,7 @@ uint8_t SendingRun(void)
 			}
 		}
 	};
+	publish_diagnostics(false);
 	if (k_timer_status_get(&fsm_timer) > 0)
 	{
 		fsm_transition(STATE_READY);
@@ -519,6 +616,7 @@ uint8_t SendingRun(void)
 uint8_t SendingExit(void)
 {
 	start_sent = false;
+	publish_diagnostics(true);
 	k_timer_stop(&fsm_timer);
 	return ERR_NONE;
 };

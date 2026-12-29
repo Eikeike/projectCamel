@@ -27,4 +27,13 @@ void ble_state_notifier(StateID_t state);
 void ble_calibration_attempt_notifier(bool success);
 void ble_temperature_notifier(int32_t temperature_milli_c);
 
+//Where ticks of the last measurement got lost. Sent as is over BLE (little endian)
+struct measurement_diagnostics {
+    uint16_t discarded_start;       //Ticks discarded by the slow start check
+    uint16_t discarded_attempts;    //How often the slow start check discarded ticks
+    uint16_t after_end;             //Ticks between the end of the measurement and the next READY
+    uint16_t buffer_full;           //Ticks that did not fit into the buffer
+};
+void ble_diagnostics_notifier(const struct measurement_diagnostics *diagnostics);
+
 #endif //TRICHTER_BLUETOOTH_H

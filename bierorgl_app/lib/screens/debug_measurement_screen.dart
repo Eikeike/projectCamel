@@ -1,7 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../models/debug_measurement.dart';
+import '../models/trichter_diagnostics.dart';
+import '../services/trichter_data_handler.dart';
+import '../services/trichter_params_service.dart';
 
-class DebugMeasurementScreen extends StatelessWidget {
+class DebugMeasurementScreen extends ConsumerStatefulWidget {
   const DebugMeasurementScreen({
     required this.measurement,
     super.key,
@@ -10,8 +14,27 @@ class DebugMeasurementScreen extends StatelessWidget {
   final DebugMeasurement measurement;
 
   @override
+  ConsumerState<DebugMeasurementScreen> createState() =>
+      _DebugMeasurementScreenState();
+}
+
+class _DebugMeasurementScreenState
+    extends ConsumerState<DebugMeasurementScreen> {
+  // Not part of the snapshot: ticks after the end still come in while the
+  // screen is open. Kept here so that the values survive a disconnect.
+  late MeasurementDiagnostics? _diagnostics = widget.measurement.diagnostics;
+
+  @override
   Widget build(BuildContext context) {
+    ref.listen(trichterDataHandlerProvider.select((s) => s.diagnostics),
+        (_, next) {
+      if (next != null) setState(() => _diagnostics = next);
+    });
+
     final theme = Theme.of(context);
+    final measurement = widget.measurement;
+    final diagnostics = _diagnostics;
+    final params = ref.watch(measurementParamsProvider).value;
     final temperature = measurement.temperatureMilliC;
     final temperatureCelsius = temperature == null
         ? null
@@ -24,7 +47,8 @@ class DebugMeasurementScreen extends StatelessWidget {
     return Scaffold(
       appBar: AppBar(title: const Text('Debug-Messung')),
       body: Center(
-        child: Card(
+        child: SingleChildScrollView(
+            child: Card(
           color: theme.colorScheme.surfaceContainerLow,
           margin: const EdgeInsets.all(20),
           child: Column(
@@ -52,9 +76,38 @@ class DebugMeasurementScreen extends StatelessWidget {
                 value: measurement.volumeCalibrationFactor?.toString() ??
                     'Nicht verfügbar',
               ),
+              if (diagnostics != null) ...[
+                const Divider(height: 1),
+                _MeasurementValue(
+                  label: 'Verworfen beim langsamen Start',
+                  value: '${diagnostics.discardedStart} Ticks in '
+                      '${diagnostics.discardedAttempts} Versuchen',
+                ),
+                const Divider(height: 1),
+                _MeasurementValue(
+                  label: 'Nach dem Messende',
+                  value: '${diagnostics.afterEnd} Ticks',
+                ),
+                const Divider(height: 1),
+                _MeasurementValue(
+                  label: 'Speicher voll',
+                  value: '${diagnostics.bufferFull} Ticks',
+                ),
+              ],
+              if (params != null) ...[
+                const Divider(height: 1),
+                _MeasurementValue(
+                  label: params.status == MeasurementParamsStatus.defaults
+                      ? 'Messparameter'
+                      : 'Messparameter (angepasst)',
+                  value: 'Start: ${params.params.minTicks} Ticks in '
+                      '${params.params.windowMs} ms, '
+                      'Ende: ${params.params.endTimeoutMs} ms',
+                ),
+              ],
             ],
           ),
-        ),
+        )),
       ),
     );
   }

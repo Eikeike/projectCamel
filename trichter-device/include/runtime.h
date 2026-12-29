@@ -8,8 +8,7 @@
 
 #define TIMER_FREQUENCY_HZ				125000
 #define TIMER_TICK_DURATION_US			8
-#define MEARUEMENT_END_TIMEOUT_MS		1000 //TODO Adapt to real values with: max_drinking_time / (TICKS_PER_LTR/2) = max_time_between ticks
-#define TIMER_TIMEOUT_TIMESTAMP_DIFF	TIMER_FREQUENCY_HZ / 1000 * MEARUEMENT_END_TIMEOUT_MS
+#define TIMER_TICKS_FROM_MS(ms)			((uint32_t)(ms) * (TIMER_FREQUENCY_HZ / 1000))
 
 void init_seven_seg();
 
@@ -23,6 +22,8 @@ void input_request_state_ready();
 void input_request_pairing_mode();
 void input_request_state_calibrating();
 void ble_remote_state_dispatch(RemoteState state);
+//Only while no measurement is going on. Writing the flash can stall the CPU and lose ticks
+bool measurement_params_change_allowed(void);
 
 void sensor_triggered_isr(const struct device *dev, struct gpio_callback *cb, unsigned int pins);
 void ble_delete_active_connection();
