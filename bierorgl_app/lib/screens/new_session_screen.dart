@@ -336,7 +336,7 @@ class _SessionScreenState extends ConsumerState<SessionScreen> {
               isEditing: _isEditing,
               onChanged: (id) =>
                   ref.read(sessionStateProvider.notifier).selectUser(id),
-              onAddGuest: () => _showAddGuestDialog(ref),
+              onAddGuest: (name) => _showAddGuestDialog(ref, name),
             ),
 
             const SizedBox(height: fieldGap), // Mittlerer Abstand
@@ -551,8 +551,8 @@ class _SessionScreenState extends ConsumerState<SessionScreen> {
     );
   }
 
-  void _showAddGuestDialog(WidgetRef ref) {
-    final controller = TextEditingController();
+  void _showAddGuestDialog(WidgetRef ref, String name) {
+    final controller = TextEditingController(text: name);
     showDialog(
       context: context,
       builder: (context) => AlertDialog(
