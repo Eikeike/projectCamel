@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:project_camel/auth/auth_providers.dart';
 import 'package:project_camel/core/formatters.dart';
 import 'package:project_camel/providers.dart';
+import 'package:project_camel/repositories/sesion_repository.dart';
 import 'package:project_camel/widgets/feedback.dart';
 import 'package:project_camel/widgets/volume_dialog.dart';
 import 'package:uuid/uuid.dart';
@@ -198,12 +199,18 @@ class _SessionScreenState extends ConsumerState<SessionScreen> {
     }
   }
 
-  /// Works without this screen, which is closed by then.
-  static Future<void> _undoCalibration(BuildContext context,
-      TrichterCalibration calibration, int oldFactor) async {
+  /// Gives the device and the run [sessionID] the [oldFactor] again. Works
+  /// without this screen, which is closed by then.
+  static Future<void> _undoCalibration(
+      BuildContext context,
+      TrichterCalibration calibration,
+      SessionRepository sessions,
+      String sessionID,
+      int oldFactor) async {
     var restored = true;
     try {
       await calibration.setFactor(oldFactor);
+      await sessions.setCalibrationFactor(sessionID, oldFactor);
     } catch (e) {
       debugPrint('Calibration undo error: $e');
       restored = false;
@@ -267,12 +274,14 @@ class _SessionScreenState extends ConsumerState<SessionScreen> {
             : null,
         calibrationFactor: widget.session != null
             ? widget.session!.calibrationFactor
-            : calibrated
+            // It was 500 ml, even if the device can't be calibrated now.
+            : wantsReference
                 ? _tickCount
                 : widget.calibrationFactor?.toInt(),
       );
 
-      await ref.read(sessionRepositoryProvider).saveSessionForSync(session);
+      final sessions = ref.read(sessionRepositoryProvider);
+      await sessions.saveSessionForSync(session);
 
       if (!mounted) return;
 
@@ -295,9 +304,13 @@ class _SessionScreenState extends ConsumerState<SessionScreen> {
             type: SnackType.success,
             action: calibrated && oldFactor != null
                 ? (
-                    label: 'Rückgängig',
+                    label: 'Kalibrierung rückgängig',
                     onPressed: () => _undoCalibration(
-                        navigatorContext, calibration!, oldFactor),
+                        navigatorContext,
+                        calibration!,
+                        sessions,
+                        session.id,
+                        oldFactor),
                   )
                 : null);
       }

@@ -59,6 +59,11 @@ class _NoGroup extends ActiveGroupNotifier {
 
 class _Runs implements SessionRepository {
   final saved = <Session>[];
+  final factors = <String, int>{};
+
+  @override
+  Future<void> setCalibrationFactor(String sessionID, int factor) async =>
+      factors[sessionID] = factor;
 
   @override
   Future<void> saveSessionForSync(Session session) async => saved.add(session);
@@ -136,8 +141,9 @@ void main() {
     expect(runs.saved.single.calibrationFactor, 190);
     expect(find.byType(SessionScreen), findsNothing);
 
-    await _tap(tester, find.text('Rückgängig'));
+    await _tap(tester, find.text('Kalibrierung rückgängig'));
     expect(device.factor, 200);
+    expect(runs.factors, {runs.saved.single.id: 200});
     expect(find.textContaining('wiederhergestellt'), findsOneWidget);
   });
 
@@ -181,7 +187,7 @@ void main() {
       final runs = await _open(tester, device);
       await _tap(tester, _checkbox);
       await _tap(tester, find.text('Speichern'));
-      expect(runs.saved.single.calibrationFactor, 200);
+      expect(runs.saved.single.calibrationFactor, 190);
       expect(find.textContaining('nicht kalibriert'), findsOneWidget);
       await tester.pumpWidget(const SizedBox());
     }

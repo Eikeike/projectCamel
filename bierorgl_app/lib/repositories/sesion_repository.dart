@@ -132,6 +132,14 @@ class SessionRepository {
     _changed();
   }
 
+  /// Leaves the rest of the run as it is. Does nothing if it was deleted.
+  Future<void> setCalibrationFactor(String sessionID, int factor) async {
+    if (await getSessionById(sessionID) == null) return;
+    await _table.saveLocal(await _db.database,
+        {'sessionID': sessionID, 'calibrationFactor': factor});
+    _changed();
+  }
+
   Future<void> markSessionAsDeleted(String sessionID) async {
     await _table.markDeletedLocal(await _db.database, sessionID);
     _changed();

@@ -218,6 +218,26 @@ void main() {
       expect(r['syncStatus'], SyncStatus.pendingCreate.value);
     });
 
+    test('a new calibration factor leaves the rest of the run', () async {
+      await sessions.saveSessionForSync(localSession('a', name: 'mine'));
+      final before = await row('a');
+      await sessions.markSynced('a', 1, deleted: false);
+      await sessions.setCalibrationFactor('a', 123);
+
+      final after = await row('a');
+      expect(after!['syncStatus'], SyncStatus.pendingUpdate.value);
+      expect(after, {
+        ...before!,
+        'calibrationFactor': 123,
+        'syncStatus': after['syncStatus'],
+        'localRev': after['localRev'],
+      });
+
+      await sessions.markSessionAsDeleted('a');
+      await sessions.setCalibrationFactor('a', 200);
+      expect((await row('a'))!['calibrationFactor'], 123);
+    });
+
     test('applies changes to the same run in feed order', () async {
       // Unsent local change: ignored by the upsert, dropped by the delete.
       await sessions.saveSessionForSync(localSession('a', name: 'mine'));
