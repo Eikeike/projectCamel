@@ -51,51 +51,62 @@ class _EventEditScreenState extends ConsumerState<EventEditScreen> {
   static String _dateText(DateTime? date) =>
       date == null ? '' : formatDate(date);
 
-  Future<void> _selectDate(TextEditingController controller) async {
-    DateTime initial = DateTime.now();
-    try {
-      if (controller.text.isNotEmpty) {
-        initial = dateFormat.parse(controller.text);
-      }
-    } catch (_) {}
+  /// [notBefore] is the first day that can be picked.
+  Future<void> _selectDate(TextEditingController controller,
+      {DateTime? notBefore}) async {
+    final first = notBefore ?? DateTime(1970);
+    var initial = _parseDay(controller.text) ?? notBefore ?? DateTime.now();
+    if (initial.isBefore(first)) initial = first;
 
     final picked = await showDatePicker(
       context: context,
       initialDate: initial,
-      firstDate: DateTime(1970),
+      firstDate: first,
       lastDate: DateTime(2100),
     );
 
     if (picked != null) {
-      controller.text = dateFormat.format(picked);
+      setState(() => controller.text = dateFormat.format(picked));
     }
+  }
+
+  static DateTime? _parseDay(String text) =>
+      text.isEmpty ? null : dateFormat.tryParse(text);
+
+  /// Whether the event ends before it starts.
+  bool get _isWrongOrder {
+    final from = _parseDay(_dateFromController.text);
+    final to = _parseDay(_dateToController.text);
+    return from != null && to != null && to.isBefore(from);
   }
 
   // FIX 3: Robustes Parsing mit 12:00 Uhr UTC Trick
   DateTime? _parseDate(String text) {
-    if (text.isEmpty) return null;
-    try {
-      // Parse String zu lokalem Datum (00:00 Uhr)
-      final localDate = dateFormat.parse(text);
+    // Parse String zu lokalem Datum (00:00 Uhr)
+    final localDate = _parseDay(text);
+    if (localDate == null) return null;
 
-      // Erstelle UTC Datum um 12:00 Uhr mittags
-      // Dies verhindert Datumsverschiebung durch Zeitzonen
-      return DateTime.utc(
-        localDate.year,
-        localDate.month,
-        localDate.day,
-        12,
-        0,
-        0,
-      );
-    } catch (_) {
-      return null;
-    }
+    // Erstelle UTC Datum um 12:00 Uhr mittags
+    // Dies verhindert Datumsverschiebung durch Zeitzonen
+    return DateTime.utc(
+      localDate.year,
+      localDate.month,
+      localDate.day,
+      12,
+      0,
+      0,
+    );
   }
 
   Future<void> _save() async {
     if (_nameController.text.isEmpty) {
       showSnack(context, 'Name fehlt!', type: SnackType.error);
+      return;
+    }
+
+    if (_isWrongOrder) {
+      showSnack(context, 'Das Ende liegt vor dem Beginn!',
+          type: SnackType.error);
       return;
     }
 
@@ -164,10 +175,20 @@ class _EventEditScreenState extends ConsumerState<EventEditScreen> {
             ),
             const SizedBox(height: 16),
             Row(
+              // The fields stay in line if one shows an error.
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Expanded(child: _dateField('Von (Datum)', _dateFromController)),
+                Expanded(
+                  child: _dateField('Von (Datum)', _dateFromController,
+                      onTap: () => _selectDate(_dateFromController)),
+                ),
                 const SizedBox(width: 12),
-                Expanded(child: _dateField('Bis (Datum)', _dateToController)),
+                Expanded(
+                  child: _dateField('Bis (Datum)', _dateToController,
+                      error: _isWrongOrder ? 'Liegt vor dem Beginn' : null,
+                      onTap: () => _selectDate(_dateToController,
+                          notBefore: _parseDay(_dateFromController.text))),
+                ),
               ],
             ),
             const SizedBox(height: 24),
@@ -213,17 +234,20 @@ class _EventEditScreenState extends ConsumerState<EventEditScreen> {
     );
   }
 
-  Widget _dateField(String label, TextEditingController controller) =>
+  Widget _dateField(String label, TextEditingController controller,
+          {required VoidCallback onTap, String? error}) =>
       TextField(
         controller: controller,
         readOnly: true,
-        onTap: () => _selectDate(controller),
+        onTap: onTap,
         decoration: InputDecoration(
           labelText: label,
+          errorText: error,
+          errorMaxLines: 2,
           border: const OutlineInputBorder(),
           suffixIcon: IconButton(
             icon: const Icon(Icons.date_range),
-            onPressed: () => _selectDate(controller),
+            onPressed: onTap,
           ),
         ),
       );

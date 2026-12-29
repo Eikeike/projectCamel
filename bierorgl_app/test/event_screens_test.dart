@@ -952,6 +952,50 @@ void main() {
       });
     });
 
+    testWidgets('an event can not end before it starts', (tester) async {
+      final wrong = Event(
+        id: 'e1',
+        name: 'Kirmes',
+        dateFrom: DateTime(2026, 6, 21, 12),
+        dateTo: DateTime(2026, 6, 19, 12),
+        createdBy: 'u1',
+      );
+      final repo = await _openApp(tester, events: [wrong]);
+      await _tap(tester, find.text('Kirmes'));
+      await _tap(tester, _pencil);
+      expect(find.text('Liegt vor dem Beginn'), findsOneWidget);
+
+      await _tap(tester, find.text('Speichern'));
+      expect(find.text('Das Ende liegt vor dem Beginn!'), findsOneWidget);
+      expect(find.byType(EventEditScreen), findsOneWidget);
+      expect(repo.rows['e1'], same(wrong));
+
+      // The calendar for the end starts with the first day.
+      await _tap(tester, find.widgetWithText(TextField, 'Bis (Datum)'));
+      final calendar =
+          tester.widget<DatePickerDialog>(find.byType(DatePickerDialog));
+      expect(calendar.firstDate, DateTime(2026, 6, 21));
+      expect(calendar.initialDate, DateTime(2026, 6, 21));
+      await _tap(tester, find.text('23'));
+      await _tap(tester, find.text('OK'));
+      expect(find.text('Liegt vor dem Beginn'), findsNothing);
+
+      // Moving the start past the end shows it right away.
+      await _tap(tester, find.widgetWithText(TextField, 'Von (Datum)'));
+      await _tap(tester, find.text('25'));
+      await _tap(tester, find.text('OK'));
+      expect(find.text('Liegt vor dem Beginn'), findsOneWidget);
+      await _tap(tester, find.widgetWithText(TextField, 'Von (Datum)'));
+      await _tap(tester, find.text('23'));
+      await _tap(tester, find.text('OK'));
+
+      // One day is fine.
+      await _tap(tester, find.text('Speichern'));
+      expect(find.byType(EventEditScreen), findsNothing);
+      expect(repo.rows['e1']!.dateFrom, DateTime.utc(2026, 6, 23, 12));
+      expect(repo.rows['e1']!.dateTo, DateTime.utc(2026, 6, 23, 12));
+    });
+
     testWidgets('closing discards the changes', (tester) async {
       final repo = await _openApp(tester, events: [_kirmes]);
       await _tap(tester, find.text('Kirmes'));
@@ -1021,6 +1065,39 @@ void main() {
       await _tap(tester,
           find.descendant(of: field, matching: find.text('Bootcamp')));
       expect(find.text('Opas Freunde'), findsWidgets);
+    });
+
+    testWidgets('an own amount has to be more than 0', (tester) async {
+      await _openApp(tester, events: [_kirmes]);
+      await openNewRun(tester);
+      final field = find.descendant(
+          of: find.byType(AlertDialog), matching: find.byType(TextField));
+      final apply = find.widgetWithText(TextButton, 'Übernehmen');
+      bool canApply() => tester.widget<TextButton>(apply).onPressed != null;
+
+      await _tap(tester, find.text('Eigene'));
+      expect(canApply(), isFalse);
+      for (final zero in ['0', '000']) {
+        await tester.enterText(field, zero);
+        await tester.pump();
+        expect(find.text('Muss größer als 0 sein'), findsOneWidget);
+        expect(canApply(), isFalse);
+        await tester.testTextInput.receiveAction(TextInputAction.done);
+        await tester.pumpAndSettle();
+        expect(find.byType(AlertDialog), findsOneWidget);
+      }
+      // Minus, decimals and more digits than make sense can't be entered.
+      await tester.enterText(field, '-2.501234');
+      expect(tester.widget<TextField>(field).controller!.text, '25012');
+
+      await tester.enterText(field, '250');
+      await tester.pump();
+      await _tap(tester, apply);
+      final form = ProviderScope.containerOf(
+              tester.element(find.byType(SessionScreen)))
+          .read(sessionStateProvider);
+      expect(form.selectedVolumeML, 250);
+      expect(find.text(keepUnits('250 ml')), findsOneWidget);
     });
 
     testWidgets('a run right after the start knows the active group',
