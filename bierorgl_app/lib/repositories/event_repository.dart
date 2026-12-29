@@ -18,11 +18,16 @@ class EventRepository {
 
   // --- READ ---
 
-  Future<List<Event>> getAllEvents() async {
+  /// The events of a group. Null = of all groups.
+  Future<List<Event>> getAllEvents({String? groupID}) async {
     final db = await _db.database;
     final rows = await db.query(
       'Event',
-      where: 'localDeletedAt IS NULL',
+      where: [
+        'localDeletedAt IS NULL',
+        if (groupID != null) inGroupSql(),
+      ].join(' AND '),
+      whereArgs: [if (groupID != null) groupID],
       orderBy: 'dateFrom DESC',
     );
     return rows.map(Event.fromDb).toList();

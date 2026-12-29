@@ -11,6 +11,7 @@ import 'package:project_camel/models/leaderboard.dart';
 import 'package:project_camel/models/user.dart';
 import 'package:project_camel/providers.dart';
 import 'package:project_camel/repositories/event_repository.dart';
+import 'package:project_camel/repositories/group_repository.dart';
 import 'package:project_camel/repositories/sesion_repository.dart';
 import 'package:project_camel/repositories/user_repository.dart';
 import 'package:project_camel/services/avatar_picker.dart';
@@ -58,6 +59,7 @@ void main() {
           userRepo: users,
           eventRepo: EventRepository(db, bus),
           sessionRepo: sessions,
+        groupRepo: GroupRepository(db, bus),
           bus: bus);
       dir = Directory(
           '${(await Directory.systemTemp.createTemp()).path}/avatars');

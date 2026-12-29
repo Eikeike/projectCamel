@@ -23,7 +23,7 @@ class LeaderboardFilterBar extends ConsumerWidget {
     final filters = ref.watch(leaderboardFiltersProvider);
     final notifier = ref.read(leaderboardFiltersProvider.notifier);
     // Choices update live when a sync brings new users/events.
-    final users = ref.watch(usersProvider).asData?.value ?? const [];
+    final users = ref.watch(leaderboardUsersProvider).asData?.value ?? const [];
     // With "Ohne Gäste" on, guests can't be picked in the user menu.
     final selectableUsers = filters.registeredOnly
         ? users.where((u) => !u.isGuest).toList()

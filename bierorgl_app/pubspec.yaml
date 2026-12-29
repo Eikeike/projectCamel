@@ -56,6 +56,10 @@ dependencies:
   image_cropper: ^14.1.0
   path_provider: ^2.1.7
 
+  # Einladungen in Gruppen: Link in die App, QR-Code
+  app_links: ^7.2.2
+  qr_flutter: ^4.1.0
+
 dev_dependencies:
   flutter_test:
     sdk: flutter

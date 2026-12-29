@@ -11,6 +11,7 @@ import 'package:project_camel/models/leaderboard.dart';
 import 'package:project_camel/models/user.dart';
 import 'package:project_camel/models/volume_filter.dart';
 import 'package:project_camel/repositories/event_repository.dart';
+import 'package:project_camel/repositories/group_repository.dart';
 import 'package:project_camel/repositories/sesion_repository.dart';
 import 'package:project_camel/repositories/user_repository.dart';
 import 'package:project_camel/services/api_client.dart';
@@ -46,6 +47,9 @@ class FakeApi implements ApiClient {
   @override
   Future<Response> put(String path, {dynamic data}) =>
       _call('PUT', path, data: data);
+  @override
+  Future<Response> patch(String path, {dynamic data}) =>
+      _call('PATCH', path, data: data);
   @override
   Future<Response> delete(String path, {dynamic data}) =>
       _call('DELETE', path, data: data);
@@ -138,6 +142,7 @@ void main() {
         userRepo: users,
         eventRepo: events,
         sessionRepo: sessions,
+        groupRepo: GroupRepository(db, bus),
         bus: bus);
     await users.upsertFromServer({'id': 'u1', 'username': 'tim'});
   });

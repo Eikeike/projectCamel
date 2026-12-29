@@ -9,6 +9,8 @@ import 'package:project_camel/services/debug_mode_provider.dart';
 import 'package:project_camel/services/trichter_connection_service.dart';
 import 'package:project_camel/services/trichter_data_handler.dart';
 import 'package:project_camel/services/trichter_scanner_service.dart';
+import 'package:project_camel/theme/theme_provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 class _NoSync implements AutoSyncController {
   @override
@@ -49,12 +51,17 @@ void main() {
   for (final tab in ['Trichtern', 'Leaderboard']) {
     testWidgets('a run that finishes on the $tab tab opens its result',
         (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
       final container = ProviderContainer(overrides: [
         trichterConnectionProvider.overrideWith(_FakeConnection.new),
         trichterScanProvider.overrideWith(_FakeScanner.new),
         trichterDataHandlerProvider.overrideWith(_FakeData.new),
         debugModeProvider.overrideWith(_DebugModeOn.new),
-        usersProvider.overrideWith((ref) => Stream.value([])),
+        groupsProvider.overrideWith((ref) => Stream.value([])),
+        isInNoGroupProvider.overrideWith((ref) => Stream.value(false)),
+        sharedPreferencesProvider.overrideWithValue(prefs),
+        leaderboardUsersProvider.overrideWith((ref) => Stream.value([])),
         allEventsProvider.overrideWith((ref) => Stream.value([])),
         leaderboardSessionsProvider
             .overrideWith((ref, filters) => Stream.value([])),

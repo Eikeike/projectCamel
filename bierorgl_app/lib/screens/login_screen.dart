@@ -4,7 +4,7 @@ import 'package:project_camel/screens/password_reset_screen.dart';
 import 'package:project_camel/screens/register_screen.dart';
 
 import 'package:project_camel/auth/auth_providers.dart';
-import 'package:project_camel/services/database_helper.dart';
+import 'package:project_camel/services/invite_link.dart';
 import 'package:project_camel/widgets/feedback.dart';
 import 'package:project_camel/widgets/login_form.dart';
 import 'package:project_camel/widgets/unauthed/auth_header.dart';
@@ -18,14 +18,7 @@ class LoginScreen extends ConsumerWidget {
 
     ref.listen<AuthState>(
       authControllerProvider,
-      (previous, next) async {
-        if (previous?.userId != next.userId && next.userId != null) {
-          try {
-            final dbHelper = DatabaseHelper();
-            await dbHelper.updateLoggedInUser(next.userId!);
-          } catch (_) {}
-        }
-
+      (previous, next) {
         if (previous?.errorMessage != next.errorMessage &&
             next.errorMessage != null) {
           if (context.mounted) {
@@ -46,7 +39,9 @@ class LoginScreen extends ConsumerWidget {
             children: [
               AuthHeader(
                 title: 'BIERORGL',
-                subtitle: 'Anmelden um fortzufahren',
+                subtitle: ref.watch(pendingInviteProvider) == null
+                    ? 'Anmelden um fortzufahren'
+                    : 'Anmelden, um der Gruppe beizutreten',
                 compact: keyboardOpen,
               ),
               SizedBox(height: keyboardOpen ? 20 : 48),

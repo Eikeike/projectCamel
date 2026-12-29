@@ -1,13 +1,21 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:project_camel/models/leaderboard.dart';
 import 'package:project_camel/models/volume_filter.dart';
+import 'package:project_camel/providers.dart';
 
 export 'package:project_camel/models/leaderboard.dart' show LeaderboardFilters;
 
 /// The leaderboard's filter bar state.
 class LeaderboardFiltersNotifier extends Notifier<LeaderboardFilters> {
   @override
-  LeaderboardFilters build() => const LeaderboardFilters();
+  LeaderboardFilters build() {
+    // Another group has other people and events. Keeping them selected would
+    // show an empty leaderboard.
+    ref.listen(activeGroupProvider, (_, __) {
+      state = state.copyWith(userIDs: const {}, eventID: null);
+    });
+    return const LeaderboardFilters();
+  }
 
   void reset() => state = const LeaderboardFilters();
 

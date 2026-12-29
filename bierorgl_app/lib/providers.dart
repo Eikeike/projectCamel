@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter/widgets.dart' show AppLifecycleListener;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
@@ -7,11 +8,13 @@ import 'package:path_provider/path_provider.dart';
 import 'package:project_camel/core/environment.dart';
 import 'package:project_camel/models/event.dart';
 import 'package:project_camel/models/event_recap.dart';
+import 'package:project_camel/models/group.dart';
 import 'package:project_camel/models/leaderboard.dart';
 import 'package:project_camel/models/session.dart';
 import 'package:project_camel/models/user.dart';
 import 'package:project_camel/models/volume_filter.dart';
 import 'package:project_camel/repositories/event_repository.dart';
+import 'package:project_camel/repositories/group_repository.dart';
 import 'package:project_camel/repositories/sesion_repository.dart';
 import 'package:project_camel/repositories/user_repository.dart';
 import 'package:project_camel/services/auto_sync_controller.dart';
@@ -19,8 +22,10 @@ import 'package:project_camel/services/avatar_picker.dart';
 import 'package:project_camel/services/avatar_store.dart';
 import 'package:project_camel/services/database_helper.dart';
 import 'package:project_camel/services/event_recap_service.dart';
+import 'package:project_camel/services/group_service.dart';
 import 'package:project_camel/services/sync_service.dart';
 import 'package:project_camel/auth/auth_providers.dart';
+import 'package:project_camel/theme/theme_provider.dart';
 
 final syncServiceProvider = Provider<SyncService>((ref) {
   return SyncService(
@@ -29,6 +34,7 @@ final syncServiceProvider = Provider<SyncService>((ref) {
     userRepo: ref.read(userRepositoryProvider),
     eventRepo: ref.read(eventRepositoryProvider),
     sessionRepo: ref.read(sessionRepositoryProvider),
+    groupRepo: ref.read(groupRepositoryProvider),
     bus: ref.read(dbChangeBusProvider),
   );
 });
@@ -49,6 +55,88 @@ final databaseHelperProvider = Provider<DatabaseHelper>((ref) {
 /// repositories.
 void Function() _scheduleSync(Ref ref) =>
     () => ref.read(autoSyncControllerProvider).triggerSync();
+
+/// --- Groups ---
+
+final groupRepositoryProvider = Provider<GroupRepository>((ref) {
+  return GroupRepository(
+    ref.watch(databaseHelperProvider),
+    ref.watch(dbChangeBusProvider),
+  );
+});
+
+/// The user's groups. Empty if they are in none, but also if the server has
+/// no groups or we haven't asked it yet.
+final groupsProvider = StreamProvider<List<AppGroup>>((ref) {
+  final repo = ref.watch(groupRepositoryProvider);
+  final bus = ref.watch(dbChangeBusProvider);
+
+  return watchQuery(
+    bus: bus.stream,
+    topic: DbTopic.groups,
+    query: repo.getGroups,
+  );
+});
+
+/// The id of the group whose events and leaderboard are shown, and that new
+/// runs and events go to. Null without groups: then nothing is filtered.
+class ActiveGroupNotifier extends Notifier<String?> {
+  @visibleForTesting
+  static const storageKey = 'active_group${AppEnvironment.storageSuffix}';
+
+  @override
+  String? build() {
+    final chosen = ref.watch(sharedPreferencesProvider).getString(storageKey);
+    final groups = ref.watch(groupsProvider).value;
+    // Still loading: don't show everything for a moment.
+    if (groups == null) return chosen;
+    if (groups.any((group) => group.id == chosen)) return chosen;
+    return groups.firstOrNull?.id;
+  }
+
+  void select(String groupID) {
+    ref.read(sharedPreferencesProvider).setString(storageKey, groupID);
+    state = groupID;
+  }
+}
+
+final activeGroupProvider = NotifierProvider<ActiveGroupNotifier, String?>(
+  ActiveGroupNotifier.new,
+);
+
+/// Whether the user is in no group. Not the same as an empty
+/// [groupsProvider]: that is also empty if we don't know their groups.
+final isInNoGroupProvider = StreamProvider<bool>((ref) {
+  final repo = ref.watch(groupRepositoryProvider);
+  final bus = ref.watch(dbChangeBusProvider);
+
+  return watchQuery(
+    bus: bus.stream,
+    topic: DbTopic.groups,
+    query: repo.isInNoGroup,
+  );
+});
+
+final groupMembersProvider = StreamProvider.autoDispose
+    .family<List<GroupMember>, String>((ref, groupID) {
+  final repo = ref.watch(groupRepositoryProvider);
+  final bus = ref.watch(dbChangeBusProvider);
+
+  return watchQueryMulti(
+    bus: bus.stream,
+    topics: {DbTopic.groups, DbTopic.users},
+    query: () => repo.getMembers(groupID),
+  );
+});
+
+final groupServiceProvider = Provider<GroupService>((ref) {
+  return GroupService(
+    api: ref.watch(authRepositoryProvider),
+    groups: ref.watch(groupRepositoryProvider),
+    activate: (id) => ref.read(activeGroupProvider.notifier).select(id),
+    syncNow: () => ref.read(autoSyncControllerProvider).triggerSyncNow(),
+  );
+});
 
 /// --- User ---
 
@@ -92,14 +180,16 @@ final eventRepositoryProvider = Provider<EventRepository>((ref) {
   );
 });
 
+/// The events of the active group.
 final allEventsProvider = StreamProvider<List<Event>>((ref) {
   final repo = ref.watch(eventRepositoryProvider);
   final bus = ref.watch(dbChangeBusProvider);
+  final groupID = ref.watch(activeGroupProvider);
 
   return watchQuery(
     bus: bus.stream,
     topic: DbTopic.events,
-    query: repo.getAllEvents,
+    query: () => repo.getAllEvents(groupID: groupID),
   );
 });
 
@@ -216,6 +306,8 @@ final eventRecapProvider = StreamProvider.autoDispose
                 for (final run in runs)
                   if (run.userID case final id?) id,
               },
+              // Not the runs in other groups: everyone sees the same recap.
+              groupID: event.groupID,
             );
       return (
         recap: EventRecapService.calculate(
@@ -233,17 +325,19 @@ final eventRecapProvider = StreamProvider.autoDispose
 });
 
 // --- Leaderboard ---
-// Display names come from the User table, so user changes refresh too.
+// Of the active group. Display names come from the User table, so user
+// changes refresh too.
 
 final leaderboardSessionsProvider =
     StreamProvider.family<List<Session>, LeaderboardFilters>((ref, filters) {
   final repo = ref.watch(sessionRepositoryProvider);
   final bus = ref.watch(dbChangeBusProvider);
+  final groupID = ref.watch(activeGroupProvider);
 
   return watchQueryMulti(
     bus: bus.stream,
     topics: {DbTopic.sessions, DbTopic.users},
-    query: () => repo.getLeaderboardSessions(filters),
+    query: () => repo.getLeaderboardSessions(filters, groupID: groupID),
   );
 });
 
@@ -253,23 +347,27 @@ final leaderboardAggregateProvider = StreamProvider.family<
   final (metric, filters) = key;
   final repo = ref.watch(sessionRepositoryProvider);
   final bus = ref.watch(dbChangeBusProvider);
+  final groupID = ref.watch(activeGroupProvider);
 
   return watchQueryMulti(
     bus: bus.stream,
     topics: {DbTopic.sessions, DbTopic.users},
-    query: () => repo.getAggregated(metric, filters),
+    query: () => repo.getAggregated(metric, filters, groupID: groupID),
   );
 });
 
-// --- Users (list from DB) ---
-final usersProvider = StreamProvider<List<User>>((ref) {
+/// The people to choose from in the leaderboard's filter.
+final leaderboardUsersProvider = StreamProvider<List<User>>((ref) {
   final repo = ref.watch(userRepositoryProvider);
   final bus = ref.watch(dbChangeBusProvider);
+  final groupID = ref.watch(activeGroupProvider);
 
-  return watchQuery(
+  return watchQueryMulti(
     bus: bus.stream,
-    topic: DbTopic.users,
-    query: repo.getUsers,
+    topics: {DbTopic.users, DbTopic.groups, DbTopic.sessions},
+    query: () => groupID == null
+        ? repo.getUsers()
+        : repo.getGroupMembersAndRunners(groupID),
   );
 });
 

@@ -120,14 +120,17 @@ class _SessionScreenState extends ConsumerState<SessionScreen> {
         // unsaved edits on "Abbrechen").
         notifier.init(
           volumeML: s.volumeML,
+          groupID: s.groupID,
           userID: s.userID,
           eventID: s.eventID,
         );
       } else {
-        // New run: nothing preselected except the suggested volume.
+        // New run: nothing preselected except the suggested volume and the
+        // active group.
         notifier.init(
           volumeML:
               SessionCalculatorService.suggestVolume(widget.calculatedVolumeML),
+          groupID: ref.read(activeGroupProvider),
         );
       }
     });
@@ -177,6 +180,7 @@ class _SessionScreenState extends ConsumerState<SessionScreen> {
     try {
       final session = Session(
         id: widget.session?.id ?? const Uuid().v4(),
+        groupID: state.groupID,
         volumeML: state.selectedVolumeML,
         name: _nameController.text.isNotEmpty ? _nameController.text : null,
         description: widget.session?.description,
@@ -252,6 +256,7 @@ class _SessionScreenState extends ConsumerState<SessionScreen> {
   @override
   Widget build(BuildContext context) {
     final state = ref.watch(sessionStateProvider);
+    final groups = ref.watch(groupsProvider).value ?? const [];
     final theme = Theme.of(context);
     // Only the user the run is assigned to or an admin (guest runs: admins
     // only); the server enforces the same rule.
@@ -302,6 +307,19 @@ class _SessionScreenState extends ConsumerState<SessionScreen> {
             const SizedBox(height: sectionGap), // Großer Abstand
 
             // 2. Formularfelder
+
+            // Only a choice with several groups, and only for a new run: it
+            // decides who sees the run, and can't be changed later.
+            if (groups.length > 1 && state.groupID != null) ...[
+              GroupSelectionField(
+                groups: groups,
+                selectedGroupID: state.groupID,
+                isEditing: widget.session == null,
+                onChanged: (id) =>
+                    ref.read(sessionStateProvider.notifier).selectGroup(id),
+              ),
+              const SizedBox(height: fieldGap),
+            ],
 
             // User Selection
             UserSelectionField(

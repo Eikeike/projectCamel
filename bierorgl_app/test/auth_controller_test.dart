@@ -4,7 +4,10 @@ import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:project_camel/auth/auth_providers.dart';
+import 'package:project_camel/providers.dart';
 import 'package:project_camel/repositories/auth_repository.dart';
+import 'package:project_camel/services/database_helper.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'auth_refresh_test.dart' show FakeAdapter, MemoryStorage, json;
 
@@ -18,6 +21,17 @@ Future<void> settle() => Future<void>.delayed(const Duration(milliseconds: 50));
 
 void main() {
   final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
+  late DatabaseHelper db;
+
+  setUpAll(() {
+    sqfliteFfiInit();
+    databaseFactory = databaseFactoryFfi;
+  });
+  setUp(() async {
+    db = DatabaseHelper.forTesting(inMemoryDatabasePath);
+    await db.database; // opening it the first time takes a moment
+  });
+  tearDown(() => db.close());
 
   test('startup with expired refresh token -> login + notice, tokens cleared',
       () async {
@@ -26,6 +40,7 @@ void main() {
       'refresh_token': jwt({'exp': now - 10}),
     });
     final container = ProviderContainer(overrides: [
+      databaseHelperProvider.overrideWithValue(db),
       authRepositoryProvider.overrideWithValue(AuthRepository(storage: storage)),
     ]);
     addTearDown(container.dispose);
@@ -62,7 +77,10 @@ void main() {
           container.read(authControllerProvider.notifier).handleSessionExpired(),
     );
     container = ProviderContainer(
-        overrides: [authRepositoryProvider.overrideWithValue(repo)]);
+        overrides: [
+          databaseHelperProvider.overrideWithValue(db),
+          authRepositoryProvider.overrideWithValue(repo),
+        ]);
     addTearDown(container.dispose);
 
     container.read(authControllerProvider);
@@ -82,6 +100,7 @@ void main() {
       'refresh_token': jwt({'exp': now + 3600}),
     });
     final container = ProviderContainer(overrides: [
+      databaseHelperProvider.overrideWithValue(db),
       authRepositoryProvider.overrideWithValue(AuthRepository(storage: storage)),
     ]);
     addTearDown(container.dispose);

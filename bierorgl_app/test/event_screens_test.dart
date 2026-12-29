@@ -13,6 +13,7 @@ import 'package:project_camel/core/formatters.dart';
 import 'package:project_camel/main.dart';
 import 'package:project_camel/models/event.dart';
 import 'package:project_camel/models/event_recap.dart';
+import 'package:project_camel/models/group.dart';
 import 'package:project_camel/models/session.dart';
 import 'package:project_camel/models/user.dart';
 import 'package:project_camel/providers.dart';
@@ -23,6 +24,7 @@ import 'package:project_camel/screens/event_edit_screen.dart';
 import 'package:project_camel/screens/new_session_screen.dart';
 import 'package:project_camel/services/auto_sync_controller.dart';
 import 'package:project_camel/services/database_helper.dart';
+import 'package:project_camel/services/invite_link.dart';
 import 'package:project_camel/services/session_state_provider.dart';
 import 'package:project_camel/services/trichter_connection_service.dart';
 import 'package:project_camel/services/trichter_data_handler.dart';
@@ -36,6 +38,7 @@ import 'package:project_camel/widgets/event_recap/recap_podium.dart';
 import 'package:project_camel/widgets/event_recap/recap_race.dart';
 import 'package:project_camel/widgets/event_recap/recap_timeline.dart';
 import 'package:project_camel/widgets/leaderboard/podium_widget.dart';
+import 'package:project_camel/widgets/selection_list.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'sync_service_test.dart' show localSession;
@@ -72,7 +75,8 @@ class _Events implements EventRepository {
   }
 
   @override
-  Future<List<Event>> getAllEvents() async => rows.values.toList();
+  Future<List<Event>> getAllEvents({String? groupID}) async =>
+      rows.values.toList();
 
   @override
   Future<Event?> getEventById(String id) async => rows[id];
@@ -120,7 +124,7 @@ class _Runs implements SessionRepository {
 
   @override
   Future<List<Session>> getRunsBefore(DateTime time,
-          {required Set<String> userIDs}) async =>
+          {required Set<String> userIDs, String? groupID}) async =>
       earlierRuns;
 
   @override
@@ -144,7 +148,24 @@ class _Runs implements SessionRepository {
 class _FakeRunForm extends SessionStateNotifier {
   @override
   Future<void> init(
-      {required int volumeML, String? userID, String? eventID}) async {}
+      {required int volumeML,
+      String? groupID,
+      String? userID,
+      String? eventID}) async {
+    state = SessionState(groupID: groupID);
+  }
+}
+
+class _Database implements DatabaseHelper {
+  _Database(this.pending);
+
+  final int pending;
+
+  @override
+  Future<int> countPending() async => pending;
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
 class _FakeConnection extends TrichterConnectionService {
@@ -183,6 +204,8 @@ Future<_Events> _openApp(
   List<Session> earlierRuns = const [],
   bool isRecapBroken = false,
   bool isAdmin = false,
+  List<AppGroup> groups = const [],
+  int pending = 0,
   ThemeMode mode = ThemeMode.light,
   String tab = 'Events',
 }) async {
@@ -206,7 +229,11 @@ Future<_Events> _openApp(
         trichterConnectionProvider.overrideWith(_FakeConnection.new),
         trichterScanProvider.overrideWith(_FakeScanner.new),
         trichterDataHandlerProvider.overrideWith(_FakeData.new),
-        usersProvider.overrideWith((ref) => Stream.value([])),
+        groupsProvider.overrideWith((ref) => Stream.value(groups)),
+        isInNoGroupProvider.overrideWith((ref) => Stream.value(false)),
+        appLinksProvider.overrideWithValue(const Stream.empty()),
+        databaseHelperProvider.overrideWithValue(_Database(pending)),
+        leaderboardUsersProvider.overrideWith((ref) => Stream.value([])),
         userByIdProvider.overrideWith(
             (ref, id) => Stream.value(User(id: id, username: 'tim'))),
         sessionRepositoryProvider.overrideWithValue(
@@ -861,5 +888,115 @@ void main() {
       expect(find.byType(EventDetailScreen), findsNothing);
       expect(find.text('Nix los hier'), findsOneWidget);
     });
+  });
+
+  group('groups', () {
+    const one = AppGroup(id: 'a', name: 'Bootcamp');
+    const two = AppGroup(id: 'b', name: 'Opas Freunde');
+
+    // The forms ask for the current position; location services are off.
+    setUp(() => TestDefaultBinaryMessengerBinding
+        .instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(
+            const MethodChannel('flutter.baseflow.com/geolocator'),
+            (call) async => false));
+
+    /// The wide test font doesn't fit the run's screen at phone width.
+    void widen(WidgetTester tester) =>
+        tester.view.physicalSize = const Size(1000, 1600);
+
+    /// Opens the form for a new run.
+    Future<void> openNewRun(WidgetTester tester) async {
+      widen(tester);
+      Navigator.of(tester.element(find.byType(NavigationBar))).push(
+          MaterialPageRoute<void>(
+              builder: (_) => const SessionScreen(durationMS: 4000)));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('a new run can go to another group', (tester) async {
+      await _openApp(tester, events: [_kirmes], groups: [one, two]);
+      await openNewRun(tester);
+
+      final field = find.byType(GroupSelectionField);
+      expect(find.descendant(of: field, matching: find.text('Bootcamp')),
+          findsOneWidget);
+      await _tap(tester,
+          find.descendant(of: field, matching: find.text('Bootcamp')));
+      expect(find.text('Opas Freunde'), findsWidgets);
+    });
+
+    testWidgets('a run right after the start knows the active group',
+        (tester) async {
+      // No screen has asked for the groups yet.
+      await _openApp(tester,
+          events: [_kirmes], groups: [one], tab: 'Trichtern');
+      await openNewRun(tester);
+      final container = ProviderScope.containerOf(
+          tester.element(find.byType(SessionScreen)));
+      expect(container.read(sessionStateProvider).groupID, 'a');
+    });
+
+    testWidgets('with one group there is nothing to choose', (tester) async {
+      await _openApp(tester, events: [_kirmes], groups: [one]);
+      await openNewRun(tester);
+      expect(find.byType(GroupSelectionField), findsNothing);
+    });
+
+    testWidgets('the group of a saved run is shown but fixed', (tester) async {
+      final run = Session(
+        id: 'r',
+        groupID: 'b',
+        name: 'Der Erste',
+        volumeML: 500,
+        startedAt: DateTime(2026, 6, 19, 22),
+        userID: 'u1',
+        durationMS: 4000,
+      );
+      await _openApp(tester,
+          events: [_kirmes], runs: [run], groups: [one, two]);
+      await _tap(tester, find.text('Kirmes'));
+      widen(tester);
+      await tester.pumpAndSettle();
+      await _tap(tester, find.text('Der Erste'));
+
+      final field = find.byType(GroupSelectionField);
+      expect(find.descendant(of: field, matching: find.text('Opas Freunde')),
+          findsOneWidget);
+      expect(tester.widget<GroupSelectionField>(field).isEditing, isFalse);
+    });
+
+    testWidgets('a new event goes to the active group, an edited one stays',
+        (tester) async {
+      final repo =
+          await _openApp(tester, events: [_kirmes], groups: [two, one]);
+      await _tap(tester, find.byType(FloatingActionButton));
+      await tester.enterText(_nameField, 'Neues Fest');
+      await _tap(tester, find.text('Event erstellen'));
+      final added = repo.rows.values.singleWhere((e) => e.name == 'Neues Fest');
+      expect(added.groupID, 'b');
+
+      await _tap(tester, find.text('Kirmes'));
+      await _tap(tester, _pencil);
+      await tester.enterText(_nameField, 'Kirmes 2');
+      await _tap(tester, find.text('Speichern'));
+      expect(repo.rows['e1']!.name, 'Kirmes 2');
+      expect(repo.rows['e1']!.groupID, isNull);
+    });
+  });
+
+  group('logging out', () {
+    for (final (pending, text) in [
+      (0, 'Möchtest du dich wirklich'),
+      (1, 'Ein Eintrag ist noch nicht hochgeladen'),
+      (3, '3 Einträge sind noch nicht hochgeladen'),
+    ]) {
+      testWidgets('with $pending pending rows', (tester) async {
+        await _openApp(tester, events: [_kirmes], tab: 'Profil', pending: pending);
+        await _tap(tester, find.byIcon(Icons.settings));
+        await _tap(tester, find.text('Abmelden'));
+        expect(find.textContaining(text), findsOneWidget);
+      });
+    }
   });
 }
