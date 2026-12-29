@@ -5,6 +5,9 @@ import 'package:project_camel/providers.dart';
 
 /// Form state of the "save/edit run" screen (SessionScreen).
 class SessionState {
+  /// The group the run belongs to; [users] and [events] are those of this
+  /// group. Null if there are no groups: then it's everyone and everything.
+  final String? groupID;
   final List<User> users;
   final List<Event> events;
   final String? selectedUserID;
@@ -15,6 +18,7 @@ class SessionState {
   final bool isSaving;
 
   const SessionState({
+    this.groupID,
     this.users = const [],
     this.events = const [],
     this.selectedUserID,
@@ -35,6 +39,7 @@ class SessionState {
     bool? isSaving,
   }) {
     return SessionState(
+      groupID: groupID,
       users: users ?? this.users,
       events: events ?? this.events,
       selectedUserID: selectedUserID == _unset
@@ -53,25 +58,56 @@ class SessionStateNotifier extends Notifier<SessionState> {
   @override
   SessionState build() => const SessionState();
 
-  /// Sets the whole form (new run: only [volumeML]; existing run: its
-  /// values) and loads the user/event choices. Fields not given are cleared,
-  /// so nothing carries over from a run shown earlier.
+  /// Sets the whole form (new run: [volumeML] and [groupID]; existing run:
+  /// its values) and loads the user/event choices. Fields not given are
+  /// cleared, so nothing carries over from a run shown earlier.
   Future<void> init({
     required int volumeML,
+    String? groupID,
     String? userID,
     String? eventID,
   }) async {
     state = SessionState(
+      groupID: groupID,
       users: state.users,
       events: state.events,
       selectedVolumeML: volumeML,
       selectedUserID: userID,
       selectedEventID: eventID,
     );
-    final users = await ref.read(userRepositoryProvider).getUsers();
-    final events = await ref.read(eventRepositoryProvider).getAllEvents();
-    if (!ref.mounted) return;
+    final (users, events) = await _choices(groupID, including: userID);
+    if (!ref.mounted || state.groupID != groupID) return;
     state = state.copyWith(users: users, events: events);
+  }
+
+  /// Moves a new run to another group. The selected person stays if they are
+  /// in that group too.
+  Future<void> selectGroup(String groupID) async {
+    state = SessionState(
+      groupID: groupID,
+      selectedVolumeML: state.selectedVolumeML,
+      selectedUserID: state.selectedUserID,
+    );
+    final (users, events) = await _choices(groupID);
+    if (!ref.mounted || state.groupID != groupID) return;
+    final isMember = users.any((user) => user.id == state.selectedUserID);
+    state = state.copyWith(
+      users: users,
+      events: events,
+      selectedUserID: isMember ? state.selectedUserID : null,
+    );
+  }
+
+  Future<(List<User>, List<Event>)> _choices(String? groupID,
+      {String? including}) async {
+    final users = ref.read(userRepositoryProvider);
+    final events = ref.read(eventRepositoryProvider);
+    return (
+      groupID == null
+          ? await users.getUsers()
+          : await users.getGroupMembers(groupID, including: including),
+      await events.getAllEvents(groupID: groupID),
+    );
   }
 
   /// Creates a guest and selects them.
@@ -80,10 +116,12 @@ class SessionStateNotifier extends Notifier<SessionState> {
     if (trimmed.isEmpty) return;
 
     final repo = ref.read(userRepositoryProvider);
-    final guestID = await repo.insertGuest(trimmed);
-    final users = await repo.getUsers();
-    if (!ref.mounted) return;
-    state = state.copyWith(users: users, selectedUserID: guestID);
+    final groupID = state.groupID;
+    final guest = await repo
+        .getUserById(await repo.insertGuest(trimmed, groupID: groupID));
+    if (!ref.mounted || state.groupID != groupID || guest == null) return;
+    state = state
+        .copyWith(users: [...state.users, guest], selectedUserID: guest.id);
   }
 
   void selectUser(String? id) => state = state.copyWith(selectedUserID: id);

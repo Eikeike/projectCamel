@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:project_camel/core/constants.dart';
 import 'package:project_camel/models/user.dart';
 import 'package:project_camel/repositories/event_repository.dart';
+import 'package:project_camel/repositories/group_repository.dart';
 import 'package:project_camel/repositories/sesion_repository.dart';
 import 'package:project_camel/repositories/user_repository.dart';
 import 'package:project_camel/services/api_client.dart';
@@ -15,6 +16,7 @@ import 'database_helper.dart';
 /// Two-way sync with the Trichter API. See SYNC.md for the protocol.
 ///
 /// push: uploads local rows whose syncStatus is pending.
+/// groups: fetches the user's groups and their members.
 /// pull: applies the server's change feed (/api/sync/) from our cursor on.
 class SyncService {
   SyncService({
@@ -23,6 +25,7 @@ class SyncService {
     required this.userRepo,
     required this.eventRepo,
     required this.sessionRepo,
+    required this.groupRepo,
     required this.bus,
   });
 
@@ -31,6 +34,7 @@ class SyncService {
   final UserRepository userRepo;
   final EventRepository eventRepo;
   final SessionRepository sessionRepo;
+  final GroupRepository groupRepo;
   final StreamController<DbTopic> bus;
 
   /// Changes per /api/sync/ request (the server caps it at 1000).
@@ -39,18 +43,29 @@ class SyncService {
   Future<void> sync() async {
     _log('sync start');
     await push();
+    await pullGroups();
     await pull();
     _log('sync done');
+  }
+
+  /// Stops a sync that is still running, e.g. waiting for a bad connection,
+  /// after someone else has logged in: it would mix the two accounts.
+  Future<void> _checkOwner(String? owner, {DatabaseExecutor? executor}) async {
+    if (await db.getOwner(executor: executor) != owner) {
+      throw StateError('sync: someone else has logged in');
+    }
   }
 
   // --- PUSH ---
 
   Future<void> push() async {
+    final owner = await db.getOwner();
     // Guests first: runs reference them by user id.
-    await _uploadGuests(await userRepo.getPendingGuests());
+    await _uploadGuests(await userRepo.getPendingGuests(), owner);
 
     // Before runs: a run may reference a new event.
     for (final p in await eventRepo.getPendingEvents()) {
+      await _checkOwner(owner);
       await _upload(
         p,
         endpoint: '/api/events/',
@@ -70,6 +85,7 @@ class SyncService {
     };
     for (final p in await sessionRepo.getPendingSessions()) {
       if (unsyncedGuestIDs.contains(p.item.userID)) continue;
+      await _checkOwner(owner);
       await _upload(
         p,
         endpoint: '/api/sessions/',
@@ -83,12 +99,17 @@ class SyncService {
     }
   }
 
-  Future<void> _uploadGuests(List<User> guests) async {
+  Future<void> _uploadGuests(List<User> guests, String? owner) async {
     for (final guest in guests) {
+      await _checkOwner(owner);
       try {
+        final groupID = await userRepo.getGroupOfGuest(guest.id);
         // Idempotent on the server: re-posting an existing guest id is OK.
-        await api.post('/api/guests/',
-            data: {'id': guest.id, 'first_name': guest.firstName});
+        await api.post('/api/guests/', data: {
+          'id': guest.id,
+          'first_name': guest.firstName,
+          if (groupID != null) 'group': groupID,
+        });
         await userRepo.markSynced(guest.id);
       } catch (e) {
         _log('guest ${guest.id} upload failed: ${_describe(e)}');
@@ -218,6 +239,27 @@ class SyncService {
     bus.add(topic);
   }
 
+  // --- GROUPS ---
+
+  /// Fetches the user's groups. If that fails, the sync goes on with the
+  /// ones we know. A 404 means that this server has no groups.
+  Future<void> pullGroups() async {
+    final owner = await db.getOwner();
+    try {
+      final response = await api.get('/api/groups/');
+      await _checkOwner(owner);
+      await groupRepo.replaceFromServer(response.data as List<dynamic>);
+    } on DioException catch (e) {
+      if (e.response?.statusCode == 404) {
+        await groupRepo.clearUnsupported();
+      } else {
+        _log('groups failed: ${_describe(e)}');
+      }
+    } catch (e) {
+      _log('groups failed: ${_describe(e)}');
+    }
+  }
+
   // --- PULL ---
 
   /// Applies the change feed page by page until the server has no more.
@@ -228,6 +270,7 @@ class SyncService {
   /// (see SYNC.md, "Full resync"): we pull everything from 0 and then drop
   /// synced rows the server no longer has.
   Future<void> pull() async {
+    final owner = await db.getOwner();
     var resets = 0;
     while (true) {
       final since = await db.getCurrentDbSequence();
@@ -244,6 +287,7 @@ class SyncService {
       final serverEpoch = body['epoch'] as String?;
 
       if (body['reset'] == true) {
+        await _checkOwner(owner);
         // A second reset in one pull means something is off on the server;
         // stop instead of looping. The next sync tries again.
         if (serverEpoch == null || ++resets > 1) {
@@ -261,6 +305,7 @@ class SyncService {
       final changed = <DbTopic>{};
       final database = await db.database;
       await database.transaction((txn) async {
+        await _checkOwner(owner, executor: txn);
         // One batch per page: a single call to the database instead of
         // several per change.
         final batch = txn.batch();
@@ -326,6 +371,9 @@ class SyncService {
       if (data is! Map<String, dynamic>) {
         throw ArgumentError('upsert without data');
       }
+      // Entries from before the server had groups don't name theirs, but the
+      // server delivers them for one.
+      if (type != 'user') data['group'] ??= change['scope'];
       switch (type) {
         case 'user':
           await userRepo.upsertFromServer(data, batch: batch);

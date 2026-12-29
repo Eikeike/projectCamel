@@ -4,6 +4,10 @@ import 'package:latlong2/latlong.dart';
 @immutable
 class Event {
   final String id;
+
+  /// The group that sees this event, it never changes. Null if we don't know
+  /// it (yet): the server has no groups, or the event wasn't uploaded since.
+  final String? groupID;
   final String name;
   final String? description;
   final DateTime? dateFrom;
@@ -17,6 +21,7 @@ class Event {
 
   const Event({
     required this.id,
+    this.groupID,
     required this.name,
     this.description,
     this.dateFrom,
@@ -36,6 +41,7 @@ class Event {
   /// From a row of the local Event table.
   factory Event.fromDb(Map<String, dynamic> row) => Event(
         id: row['eventID'] as String,
+        groupID: row['groupID'] as String?,
         name: row['name'] as String? ?? '',
         description: row['description'] as String?,
         dateFrom: _parseDate(row['dateFrom']),
@@ -48,6 +54,7 @@ class Event {
   /// Columns of the local Event table (without sync bookkeeping).
   Map<String, dynamic> toDb() => {
         'eventID': id,
+        'groupID': groupID,
         'name': name,
         'description': description,
         // UTC, like Session.startedAt. Display code calls .toLocal().
@@ -66,6 +73,7 @@ class Event {
     }
     return Event(
       id: id,
+      groupID: json['group'] as String?,
       name: (json['name'] as String?) ?? '',
       description: json['description'] as String?,
       dateFrom: _parseDate(json['date_from']),
@@ -79,6 +87,7 @@ class Event {
   /// The API payload (counterpart of [Event.fromServer]).
   Map<String, dynamic> toServer() => {
         'id': id,
+        if (groupID != null) 'group': groupID,
         'name': name,
         'description': description,
         'date_from': dateFrom?.toUtc().toIso8601String(),

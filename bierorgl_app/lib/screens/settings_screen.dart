@@ -440,11 +440,18 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   // --- HILFSMETHODEN FÜR DIALOGE ---
 
   Future<void> _logout() async {
+    final pending = await ref.read(databaseHelperProvider).countPending();
+    if (!mounted) return;
     final ok = await confirm(
       context,
       title: 'Abmelden?',
-      message: 'Möchtest du dich wirklich aus der App abmelden?',
+      message: pending == 0
+          ? 'Möchtest du dich wirklich aus der App abmelden?'
+          : '${pending == 1 ? 'Ein Eintrag ist' : '$pending Einträge sind'} '
+              'noch nicht hochgeladen. Meldet sich auf diesem Handy jemand '
+              'anderes an, gehen sie verloren.',
       action: 'Abmelden',
+      destructive: pending > 0,
     );
     if (!ok || !mounted) return;
     await ref.read(authControllerProvider.notifier).logout();

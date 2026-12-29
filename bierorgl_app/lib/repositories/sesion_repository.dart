@@ -11,7 +11,7 @@ import 'package:sqflite/sqflite.dart';
 /// Everything except valuesJSON: the measurement is by far the largest
 /// column, and lists don't show it.
 const _listColumns = '''
-  s.sessionID, s.volumeML, s.name, s.description, s.latitude, s.longitude,
+  s.sessionID, s.groupID, s.volumeML, s.name, s.description, s.latitude, s.longitude,
   s.startedAt, s.userID, s.eventID, s.durationMS, s.calibrationFactor,
   e.name AS eventName, $userDisplayNameSql AS userDisplayName,
   u.avatarVersion AS userAvatarVersion''';
@@ -72,13 +72,21 @@ class SessionRepository {
         withValues: true,
       );
 
-  /// All runs of [userIDs] before [time], at any event or none.
+  /// All runs of [userIDs] before [time] in a group (null = in any), at any
+  /// event or none.
   Future<List<Session>> getRunsBefore(DateTime time,
-          {required Set<String> userIDs}) =>
+          {required Set<String> userIDs, String? groupID}) =>
       _query(
-        where: 's.startedAt < ? AND s.localDeletedAt IS NULL '
-            'AND s.userID IN (${List.filled(userIDs.length, '?').join(',')})',
-        args: [time.toUtc().toIso8601String(), ...userIDs],
+        where: [
+          's.startedAt < ? AND s.localDeletedAt IS NULL',
+          's.userID IN (${List.filled(userIDs.length, '?').join(',')})',
+          if (groupID != null) inGroupSql('s.'),
+        ].join(' AND '),
+        args: [
+          time.toUtc().toIso8601String(),
+          ...userIDs,
+          if (groupID != null) groupID,
+        ],
       );
 
   /// When the last run of each event was, by event id.
@@ -158,17 +166,20 @@ class SessionRepository {
       _db.write(batch, (b) => _table.deleteFromServer(b, sessionID));
 
   // --- LEADERBOARD ---
+  // Of one group; null = of all.
 
   /// Runs list. Includes runs of deleted users ("Gelöschter Nutzer").
-  Future<List<Session>> getLeaderboardSessions(LeaderboardFilters filters) {
-    final (:where, :args) = _whereFor(filters);
+  Future<List<Session>> getLeaderboardSessions(LeaderboardFilters filters,
+      {String? groupID}) {
+    final (:where, :args) = _whereFor(filters, groupID);
     return _query(where: where, args: args, orderBy: _orderBy(filters.sort));
   }
 
   /// Per-user ranking for [metric]. Runs of deleted users are left out
   /// (INNER JOIN): one "Gelöschter Nutzer" entry would be misleading.
   Future<List<AggregatedLeaderboardEntry>> getAggregated(
-      LeaderboardMetric metric, LeaderboardFilters filters) async {
+      LeaderboardMetric metric, LeaderboardFilters filters,
+      {String? groupID}) async {
     final (value, order) = switch (metric) {
       LeaderboardMetric.avgTime => (
           // milliseconds per liter, fastest first
@@ -178,7 +189,7 @@ class SessionRepository {
       LeaderboardMetric.count => ('COUNT(s.sessionID)', 'DESC'),
       LeaderboardMetric.volume => ('SUM(s.volumeML)', 'DESC'),
     };
-    final (:where, :args) = _whereFor(filters);
+    final (:where, :args) = _whereFor(filters, groupID);
     final db = await _db.database;
     final rows = await db.rawQuery('''
       SELECT s.userID, $userDisplayNameSql AS userDisplayName,
@@ -204,9 +215,14 @@ class SessionRepository {
 
   /// WHERE clause for the leaderboard filters on Session aliased `s`, with
   /// the User table joined as `u` (LEFT JOIN for runs, JOIN for rankings).
-  static ({String where, List<Object?> args}) _whereFor(LeaderboardFilters f) {
+  static ({String where, List<Object?> args}) _whereFor(
+      LeaderboardFilters f, String? groupID) {
     final clauses = ['s.localDeletedAt IS NULL'];
     final args = <Object?>[];
+    if (groupID != null) {
+      clauses.add(inGroupSql('s.'));
+      args.add(groupID);
+    }
     if (f.registeredOnly) {
       // NULL = deleted account: a real user, so it stays.
       clauses.add('COALESCE(u.isGuest, 0) = 0');

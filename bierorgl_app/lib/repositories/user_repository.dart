@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:project_camel/core/constants.dart';
+import 'package:project_camel/models/group.dart';
 import 'package:project_camel/models/user.dart';
 import 'package:project_camel/services/database_helper.dart';
 import 'package:sqflite/sqflite.dart';
@@ -17,11 +18,31 @@ class UserRepository {
   /// Called after a local write that needs uploading.
   final void Function()? onLocalChange;
 
-  Future<List<User>> getUsers() async {
+  /// Everyone we know, in any group.
+  Future<List<User>> getUsers() => _query('1');
+
+  /// Who a run in this group can be saved for: the current members, and
+  /// [including], the person the run already belongs to. They may have left.
+  Future<List<User>> getGroupMembers(String groupID, {String? including}) =>
+      _query(
+          'userID IN (SELECT userID FROM GroupMember WHERE groupID = ?) '
+          'OR userID = ?',
+          [groupID, including ?? '']);
+
+  /// Who can appear in the leaderboard of this group: its members, and
+  /// everyone who left but has runs there.
+  Future<List<User>> getGroupMembersAndRunners(String groupID) => _query(
+      'userID IN (SELECT userID FROM GroupMember WHERE groupID = ? '
+      'UNION SELECT userID FROM Session '
+      'WHERE groupID = ? AND localDeletedAt IS NULL)',
+      [groupID, groupID]);
+
+  Future<List<User>> _query(String where, [List<Object?>? args]) async {
     final db = await _db.database;
     final rows = await db.query(
       'User',
-      where: 'localDeletedAt IS NULL',
+      where: 'localDeletedAt IS NULL AND ($where)',
+      whereArgs: args,
       orderBy: 'isGuest, COALESCE(username, firstname) COLLATE NOCASE',
     );
     return rows.map(User.fromDb).toList();
@@ -34,8 +55,9 @@ class UserRepository {
     return rows.isEmpty ? null : User.fromDb(rows.first);
   }
 
-  /// Creates a guest locally; it is uploaded on the next sync.
-  Future<String> insertGuest(String firstName) async {
+  /// Creates a guest in a group (null if the user has none) locally; it is
+  /// uploaded on the next sync.
+  Future<String> insertGuest(String firstName, {String? groupID}) async {
     final db = await _db.database;
     final guest = User(
       id: const Uuid().v4(),
@@ -45,9 +67,18 @@ class UserRepository {
       username: 'gast_${firstName.toLowerCase().replaceAll(' ', '_')}',
       isGuest: true,
     );
-    await db.insert('User', {
-      ...guest.toDb(),
-      'syncStatus': SyncStatus.pendingCreate.value,
+    await db.transaction((txn) async {
+      await txn.insert('User', {
+        ...guest.toDb(),
+        'syncStatus': SyncStatus.pendingCreate.value,
+      });
+      if (groupID != null) {
+        await txn.insert('GroupMember', {
+          'groupID': groupID,
+          'userID': guest.id,
+          'role': AppGroup.memberRole,
+        });
+      }
     });
     _bus.add(DbTopic.users);
     onLocalChange?.call();
@@ -60,6 +91,14 @@ class UserRepository {
         where: 'isGuest = 1 AND syncStatus = ?',
         whereArgs: [SyncStatus.pendingCreate.value]);
     return rows.map(User.fromDb).toList();
+  }
+
+  /// The group a guest was created in, null if that isn't known.
+  Future<String?> getGroupOfGuest(String userID) async {
+    final db = await _db.database;
+    final rows = await db.query('GroupMember',
+        columns: ['groupID'], where: 'userID = ?', whereArgs: [userID]);
+    return rows.firstOrNull?['groupID'] as String?;
   }
 
   Future<void> markSynced(String userID) async {

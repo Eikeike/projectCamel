@@ -11,6 +11,7 @@ import 'package:project_camel/models/leaderboard.dart';
 import 'package:project_camel/models/user.dart';
 import 'package:project_camel/models/volume_filter.dart';
 import 'package:project_camel/repositories/event_repository.dart';
+import 'package:project_camel/repositories/group_repository.dart';
 import 'package:project_camel/repositories/sesion_repository.dart';
 import 'package:project_camel/repositories/user_repository.dart';
 import 'package:project_camel/services/api_client.dart';
@@ -138,6 +139,7 @@ void main() {
         userRepo: users,
         eventRepo: events,
         sessionRepo: sessions,
+        groupRepo: GroupRepository(db, bus),
         bus: bus);
     await users.upsertFromServer({'id': 'u1', 'username': 'tim'});
   });

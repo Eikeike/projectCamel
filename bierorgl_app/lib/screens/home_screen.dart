@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:project_camel/models/debug_measurement.dart';
+import 'package:project_camel/providers.dart';
 import 'package:project_camel/screens/debug_measurement_screen.dart';
 import 'package:project_camel/screens/debug_screen.dart';
 import 'package:project_camel/screens/new_event_screen.dart';
@@ -73,6 +74,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
 
   @override
   Widget build(BuildContext context) {
+    // Keeps it loaded: the save form needs it, even if a run finishes before
+    // any screen has shown something of the group.
+    ref.listen(activeGroupProvider, (_, __) {});
+
     // Here and not in TrichternScreen: that one only exists while its tab is
     // open, so a run finishing on another tab would be lost.
     ref.listen<TrichterDataState>(trichterDataHandlerProvider,

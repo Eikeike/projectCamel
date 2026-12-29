@@ -1,6 +1,37 @@
 import 'package:flutter/material.dart';
 import 'package:project_camel/models/event.dart';
+import 'package:project_camel/models/group.dart';
 import 'package:project_camel/models/user.dart';
+
+/// "Gruppe" field of the run form.
+class GroupSelectionField extends StatelessWidget {
+  const GroupSelectionField({
+    super.key,
+    required this.groups,
+    required this.selectedGroupID,
+    required this.onChanged,
+    this.isEditing = true,
+  });
+
+  final List<AppGroup> groups;
+  final String? selectedGroupID;
+  final ValueChanged<String> onChanged;
+  final bool isEditing;
+
+  @override
+  Widget build(BuildContext context) => _SelectionField<AppGroup>(
+        label: 'Gruppe',
+        items: groups,
+        idOf: (g) => g.id,
+        textOf: (g) => g.name,
+        selectedId: selectedGroupID,
+        onChanged: (id) => id == null ? null : onChanged(id),
+        isEditing: isEditing,
+        hint: 'Gruppe wählen',
+        emptyText: 'Keine Gruppen',
+        noneText: 'Keine Gruppe',
+      );
+}
 
 /// "Getrichtert von" field of the run form.
 class UserSelectionField extends StatelessWidget {

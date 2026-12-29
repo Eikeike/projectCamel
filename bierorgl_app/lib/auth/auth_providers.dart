@@ -82,6 +82,7 @@ class AuthController extends Notifier<AuthState> {
     try {
       var userId = await _authRepository.getStoredUserIdAllowingExpired();
       String? notice;
+      if (userId != null) await _claimDatabase(userId);
 
       if (userId != null &&
           await _authRepository.isStoredRefreshTokenExpired()) {
@@ -200,12 +201,19 @@ class AuthController extends Notifier<AuthState> {
     }
   }
 
+  /// The local database survives a logout. If it belongs to someone else, it
+  /// is emptied before [userId] sees anything.
+  Future<void> _claimDatabase(String userId) async {
+    await ref.read(databaseHelperProvider).claimFor(userId);
+    if (ref.mounted) ref.read(dbChangeBusProvider).add(DbTopic.all);
+  }
+
   Future<void> _afterAuthSuccess() async {
     final userId = await _authRepository.getStoredUserIdAllowingExpired();
     if (userId == null) {
       throw Exception('Auth erfolgreich, aber User-ID fehlt im Token.');
     }
-    await DatabaseHelper().updateLoggedInUser(userId);
+    await _claimDatabase(userId);
     final isAdmin = await _authRepository.getStoredIsAdmin();
 
     if (!ref.mounted) return;

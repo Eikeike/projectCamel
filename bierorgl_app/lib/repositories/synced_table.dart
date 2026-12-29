@@ -2,6 +2,14 @@ import 'package:project_camel/core/constants.dart';
 import 'package:project_camel/services/database_helper.dart';
 import 'package:sqflite/sqflite.dart';
 
+/// SQL for "belongs to this group", with the group's id as argument.
+///
+/// A row that doesn't know its group shows in every group rather than in
+/// none. That is only the case until it is uploaded: it was saved while the
+/// user was in no group, or before the app had groups.
+String inGroupSql([String alias = '']) =>
+    '(${alias}groupID = ? OR ${alias}groupID IS NULL)';
+
 /// Sync bookkeeping shared by the tables that are edited locally and
 /// uploaded (Event, Session): the `syncStatus`, `localRev` and
 /// `localDeletedAt` columns. The rules are described in SYNC.md.

@@ -103,6 +103,9 @@ class _EventEditScreenState extends ConsumerState<EventEditScreen> {
 
     final event = Event(
       id: id,
+      groupID: widget.event == null
+          ? ref.read(activeGroupProvider)
+          : widget.event!.groupID,
       name: _nameController.text,
       description:
           _descController.text.isNotEmpty ? _descController.text : null,

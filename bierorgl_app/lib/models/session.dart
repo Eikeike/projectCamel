@@ -6,6 +6,9 @@ import 'package:project_camel/models/user.dart';
 @immutable
 class Session {
   final String id;
+
+  /// The group that sees this run, see Event.groupID.
+  final String? groupID;
   final int volumeML;
   final String? name;
   final String? description;
@@ -31,6 +34,7 @@ class Session {
 
   const Session({
     required this.id,
+    this.groupID,
     required this.volumeML,
     this.name,
     this.description,
@@ -74,6 +78,7 @@ class Session {
   factory Session.fromDb(Map<String, dynamic> row) {
     return Session(
       id: row['sessionID'] as String,
+      groupID: row['groupID'] as String?,
       volumeML: (row['volumeML'] as num?)?.toInt() ?? 0,
       name: row['name'] as String?,
       description: row['description'] as String?,
@@ -95,6 +100,7 @@ class Session {
   Map<String, dynamic> toDb() {
     return {
       'sessionID': id,
+      'groupID': groupID,
       'volumeML': volumeML,
       'name': name,
       'description': description,
@@ -119,6 +125,7 @@ class Session {
     }
     return Session(
       id: id,
+      groupID: json['group'] as String?,
       volumeML: (json['volume'] as num?)?.toInt() ?? 0,
       name: json['name'] as String?,
       description: json['description'] as String?,
@@ -144,6 +151,7 @@ class Session {
   /// The API payload (counterpart of [Session.fromServer]).
   Map<String, dynamic> toServer() => {
         'id': id,
+        if (groupID != null) 'group': groupID,
         'name': name,
         'description': description,
         'user': userID,

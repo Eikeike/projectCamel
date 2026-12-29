@@ -21,7 +21,7 @@ class DatabaseHelper {
   @visibleForTesting
   DatabaseHelper.forTesting(String path) : this._(path);
 
-  static const schemaVersion = 6;
+  static const schemaVersion = 7;
 
   final String? _path;
   Database? _database;
@@ -50,7 +50,7 @@ class DatabaseHelper {
       path,
       version: schemaVersion,
       onCreate: _onCreate,
-      onUpgrade: _rebuild,
+      onUpgrade: _upgrade,
       // An older build on the same install (dev): same as an upgrade.
       onDowngrade: _rebuild,
     );
@@ -70,7 +70,22 @@ class DatabaseHelper {
   // The local database is a copy of the server. To change the schema: edit
   // _onCreate and bump [schemaVersion]. Existing installs then drop all
   // tables and pull everything again (cursor 0). Rows that were never
-  // uploaded are lost; that is accepted.
+  // uploaded are lost; that is accepted. The step from 6 to 7 is the
+  // exception, it keeps them.
+
+  Future<void> _upgrade(Database db, int oldVersion, int newVersion) async {
+    if (oldVersion != 6) return _rebuild(db, oldVersion, newVersion);
+    await db.execute('ALTER TABLE Event ADD COLUMN groupID TEXT');
+    await db.execute('ALTER TABLE Session ADD COLUMN groupID TEXT');
+    await db.execute('ALTER TABLE Metadata '
+        'ADD COLUMN groupsLoaded INTEGER NOT NULL DEFAULT 0');
+    await _createGroups(db);
+    // Pull everything again to learn the groups of the rows we have. Nothing
+    // disappears meanwhile, see "Full resync" below.
+    await db.delete('ResyncSeen');
+    await _setMetadata({'dbSequence': 0, 'syncEpoch': null, 'resyncPending': 1},
+        executor: db);
+  }
 
   Future<void> _rebuild(Database db, int oldVersion, int newVersion) async {
     final tables = await db.rawQuery("SELECT name FROM sqlite_master "
@@ -101,6 +116,7 @@ class DatabaseHelper {
     await db.execute('''
       CREATE TABLE Event (
         eventID TEXT PRIMARY KEY,
+        groupID TEXT,
         name TEXT,
         description TEXT,
         dateFrom TEXT,
@@ -120,6 +136,7 @@ class DatabaseHelper {
     await db.execute('''
       CREATE TABLE Session (
         sessionID TEXT PRIMARY KEY,
+        groupID TEXT,
         volumeML INTEGER,
         name TEXT,
         description TEXT,
@@ -143,11 +160,32 @@ class DatabaseHelper {
         dbSequence INTEGER DEFAULT 0,
         loggedInUserID TEXT,
         syncEpoch TEXT,
-        resyncPending INTEGER NOT NULL DEFAULT 0
+        resyncPending INTEGER NOT NULL DEFAULT 0,
+        groupsLoaded INTEGER NOT NULL DEFAULT 0
       )
     ''');
     await db.insert('Metadata', {'dbSequence': 0, 'loggedInUserID': null});
     await _createResyncSeen(db);
+    await _createGroups(db);
+  }
+
+  /// The user's groups and their current members, see GroupRepository.
+  Future<void> _createGroups(Database db) async {
+    await db.execute('''
+      CREATE TABLE AppGroup (
+        groupID TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        role TEXT NOT NULL
+      )
+    ''');
+    await db.execute('''
+      CREATE TABLE GroupMember (
+        groupID TEXT NOT NULL,
+        userID TEXT NOT NULL,
+        role TEXT NOT NULL,
+        PRIMARY KEY (groupID, userID)
+      )
+    ''');
   }
 
   /// Ids the running full resync has received (see [finishResync]).
@@ -170,10 +208,63 @@ class DatabaseHelper {
 
   // --- METADATA ---
 
-  Future<void> updateLoggedInUser(String? userID) async {
-    final db = await database;
-    await db.update('Metadata', {'loggedInUserID': userID});
+  /// The account this database belongs to. It stays after a logout, so the
+  /// same user finds their data (and what wasn't uploaded yet) again.
+  Future<String?> getOwner({DatabaseExecutor? executor}) async {
+    final rows = await (executor ?? await database)
+        .query('Metadata', columns: ['loggedInUserID'], limit: 1);
+    return rows.isEmpty ? null : rows.first['loggedInUserID'] as String?;
   }
+
+  /// Makes this the database of [userID]. If it belonged to someone else,
+  /// everything in it is deleted first: [userID] must not see it, and must
+  /// not upload what the other one hadn't uploaded yet.
+  Future<void> claimFor(String userID) async {
+    await (await database).transaction((txn) async {
+      final owner = await getOwner(executor: txn);
+      if (owner == userID) return;
+      if (owner != null) {
+        for (final table in const [
+          'Session',
+          'Event',
+          'User',
+          'AppGroup',
+          'GroupMember',
+          'ResyncSeen',
+        ]) {
+          await txn.delete(table);
+        }
+        await _setMetadata({
+          'dbSequence': 0,
+          'syncEpoch': null,
+          'resyncPending': 0,
+          'groupsLoaded': 0,
+        }, executor: txn);
+      }
+      await _setMetadata({'loggedInUserID': userID}, executor: txn);
+    });
+  }
+
+  /// How many runs, events and guests still have to be uploaded.
+  Future<int> countPending() async {
+    final db = await database;
+    final rows = await db.rawQuery([
+      for (final table in const ['Session', 'Event', 'User'])
+        "SELECT COUNT(*) AS n FROM $table WHERE syncStatus LIKE 'PENDING%'",
+    ].join(' UNION ALL '));
+    return rows.fold<int>(0, (sum, row) => sum + (row['n'] as int));
+  }
+
+  /// Whether the server has told us the user's groups. Then "no groups"
+  /// means that they are in none; otherwise we just don't know.
+  Future<bool> areGroupsLoaded() async {
+    final rows = await (await database)
+        .query('Metadata', columns: ['groupsLoaded'], limit: 1);
+    return rows.isNotEmpty && rows.first['groupsLoaded'] == 1;
+  }
+
+  Future<void> setGroupsLoaded(bool value, {DatabaseExecutor? executor}) =>
+      _setMetadata({'groupsLoaded': value ? 1 : 0}, executor: executor);
 
   /// The sync cursor: the highest ChangeLog seq applied locally.
   Future<int> getCurrentDbSequence({DatabaseExecutor? executor}) async {
@@ -285,7 +376,7 @@ void upsertRow(
 // Repositories add a topic after every write; StreamProviders re-run their
 // query when their topic fires.
 
-enum DbTopic { events, sessions, users, metadata, all }
+enum DbTopic { events, sessions, users, groups, metadata, all }
 
 final dbChangeBusProvider = Provider<StreamController<DbTopic>>((ref) {
   final controller = StreamController<DbTopic>.broadcast();
