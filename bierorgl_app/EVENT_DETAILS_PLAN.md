@@ -98,19 +98,24 @@ without runs, treat it as upcoming. Use the same rule for the green dot in
 
 - Podium: each person's fastest run in the main size, top 3. Reuse `PodiumSession`
   (`lib/widgets/leaderboard/podium_widget.dart`). Tapping a step opens the run.
-- Several sizes: a chip for each, smallest first, main size chosen. The race below
-  belongs to the chosen size. Awards and "Dein Abend" always go by the main size.
-  Only one size: no chips, the size is in the heading.
-- Race: a card below the podium with one glass per podium run and a button
-  "Rennen starten". The glasses empty in real time along the real measurements,
-  each one right below its podium step (2, 1, 3). They stay small. A glass that is
+- Several standard sizes (`VolumeFilter`): a chip for each, smallest first, main size
+  chosen. The race below belongs to the chosen size. Awards and "Dein Abend" always go
+  by the main size. Only one size: no chips, the size is in the heading.
+- Odd sizes get no chip. They only have a podium if nobody drank a standard size.
+- Race: a card below the podium with one funnel per podium run and a button
+  "Rennen starten". The funnels empty in real time along the real measurements,
+  each one right below its podium step (2, 1, 3). They stay small. A funnel that is
   done shows its time and place. Can be replayed.
+- Funnel (`FunnelPainter`): valve closed and a head of foam before the start, then the
+  valve opens. The level goes from the rim (100 %) to the bottom of the funnel (0 %),
+  not of the hose, so the last second can be followed. The hose is only full or empty.
+  Theme colours only, no beer colours.
 - Fill level at time `t`: share of ticks in `valuesJSON` that are `<= t`,
   interpolated between ticks. **Use the raw ticks, not `flowCurve`:** `flowCurve`
   starts at the first tick, but `durationMS` is the last tick counted from the
   start signal. With `flowCurve`, finish times would not match the podium.
-- A run without a measurement gets no glass, its column stays empty. Under two
-  glasses: no race card.
+- A run without a measurement gets no funnel, its column stays empty. Under two
+  funnels: no race card.
 - Does not start by itself. With `MediaQuery.disableAnimationsOf`, show the end
   state directly.
 

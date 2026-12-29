@@ -5,11 +5,12 @@ import 'package:flutter/material.dart';
 import 'package:project_camel/core/formatters.dart';
 import 'package:project_camel/models/event_recap.dart';
 import 'package:project_camel/services/session_calculator_service.dart';
+import 'package:project_camel/widgets/event_recap/funnel_painter.dart';
 import 'package:project_camel/widgets/section.dart';
 
-/// Replays the podium runs against each other: one glass each, emptying in
-/// real time along the measurement. Has the columns of the podium above it, so
-/// everyone's glass is right below them.
+/// Replays the podium runs against each other: one funnel each, emptying
+/// in real time along the measurement. Has the columns of the podium above it,
+/// so everyone's funnel is right below them.
 class RecapRace extends StatefulWidget {
   const RecapRace({super.key, required this.racers});
 
@@ -105,12 +106,14 @@ class _RecapRaceState extends State<RecapRace>
       );
 }
 
-/// One glass [timeMS] after the start signal.
+/// One funnel [timeMS] after the start signal.
 class _Racer extends StatelessWidget {
   const _Racer({required this.racer, required this.timeMS});
 
   final RecapRacer racer;
   final double timeMS;
+
+  static const _width = 76.0;
 
   @override
   Widget build(BuildContext context) {
@@ -121,30 +124,31 @@ class _Racer extends StatelessWidget {
     final drunk = isDone
         ? 1.0
         : SessionCalculatorService.drunkShare(racer.ticks, timeMS);
-    // The same two shades in both modes: foam is lighter than beer.
-    final (beer, foam) = cs.brightness == Brightness.dark
-        ? (cs.inversePrimary, cs.onPrimaryContainer)
-        : (cs.primary, cs.primaryContainer);
+    // A stopwatch that stops with the last sip.
+    final ownTimeMS = min(timeMS, run.durationMS.toDouble());
 
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 4),
       child: Column(
         children: [
           SizedBox(
-            width: 52,
-            height: 68,
+            width: _width,
+            height: _width / FunnelPainter.designSize.aspectRatio,
             child: CustomPaint(
-              painter: _GlassPainter(
-                level: 1 - drunk,
-                beer: beer,
-                foam: foam,
-                glass: cs.outline,
+              painter: FunnelPainter(
+                drunk: drunk,
+                timeMS: ownTimeMS,
+                isDone: isDone,
+                colors: cs,
               ),
+              // In the wide part of the funnel, which is empty by then.
               child: isDone
-                  ? Center(
+                  ? Padding(
+                      padding: const EdgeInsets.only(top: 16),
                       child: Text(
                         '${racer.place}.',
                         semanticsLabel: 'Platz ${racer.place}',
+                        textAlign: TextAlign.center,
                         style: theme.textTheme.titleLarge
                             ?.copyWith(fontWeight: FontWeight.w800),
                       ),
@@ -160,9 +164,8 @@ class _Racer extends StatelessWidget {
             style: theme.textTheme.labelMedium
                 ?.copyWith(fontWeight: FontWeight.w700),
           ),
-          // A stopwatch that stops with the last sip.
           Text(
-            formatSeconds(min(timeMS, run.durationMS)),
+            formatSeconds(ownTimeMS),
             style: theme.textTheme.titleMedium?.copyWith(
               fontWeight: FontWeight.w800,
               color: isDone ? cs.primary : cs.onSurfaceVariant,
@@ -173,67 +176,4 @@ class _Racer extends StatelessWidget {
       ),
     );
   }
-}
-
-class _GlassPainter extends CustomPainter {
-  const _GlassPainter({
-    required this.level,
-    required this.beer,
-    required this.foam,
-    required this.glass,
-  });
-
-  /// From 0 (empty) to 1 (full).
-  final double level;
-  final Color beer;
-  final Color foam;
-  final Color glass;
-
-  static const _strokeWidth = 2.5;
-  static const _foamHeight = 7.0;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final box = (Offset.zero & size).deflate(_strokeWidth / 2);
-    const corner = Radius.circular(7);
-    // Slightly narrower at the bottom, open at the top.
-    final inset = box.width * 0.1;
-    final outline = Path()
-      ..moveTo(box.left, box.top)
-      ..lineTo(box.left + inset, box.bottom - corner.y)
-      ..arcToPoint(Offset(box.left + inset + corner.x, box.bottom),
-          radius: corner, clockwise: false)
-      ..lineTo(box.right - inset - corner.x, box.bottom)
-      ..arcToPoint(Offset(box.right - inset, box.bottom - corner.y),
-          radius: corner, clockwise: false)
-      ..lineTo(box.right, box.top);
-
-    if (level > 0) {
-      // A full glass still shows its rim.
-      final fullHeight = box.height - 5;
-      final top = box.bottom - fullHeight * level;
-      canvas
-        ..save()
-        ..clipPath(Path.from(outline)..close())
-        ..drawRect(Rect.fromLTRB(box.left, top, box.right, box.bottom),
-            Paint()..color = beer)
-        ..drawRect(Rect.fromLTWH(box.left, top, box.width, _foamHeight),
-            Paint()..color = foam)
-        ..restore();
-    }
-    canvas.drawPath(
-        outline,
-        Paint()
-          ..color = glass
-          ..style = PaintingStyle.stroke
-          ..strokeCap = StrokeCap.round
-          ..strokeWidth = _strokeWidth);
-  }
-
-  @override
-  bool shouldRepaint(_GlassPainter old) =>
-      level != old.level ||
-      beer != old.beer ||
-      foam != old.foam ||
-      glass != old.glass;
 }

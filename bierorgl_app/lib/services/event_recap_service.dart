@@ -39,9 +39,14 @@ class EventRecapService {
     final known = _known(all);
     final people = {for (final run in known) run.userID!};
     final mainSize = _mainSize(known);
+    // Odd sizes get no podium of their own: 250 and 251 ml would both be
+    // "0.25 L". Only if nobody drank a standard one, the main size is odd.
     final sizes = {
       for (final run in known)
-        if (_isTimed(run)) run.volumeML,
+        if (_isTimed(run) &&
+            (VolumeFilter.isStandardSize(run.volumeML) ||
+                run.volumeML == mainSize))
+          run.volumeML,
     }.toList()
       ..sort();
     final phase = phaseOf(event, lastRun: all.lastOrNull?.startedAt, now: now);

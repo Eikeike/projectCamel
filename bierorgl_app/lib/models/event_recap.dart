@@ -33,7 +33,8 @@ class EventRecap {
   /// The size drunk most often. Null if there is no podium.
   final int? mainSizeML;
 
-  /// One per size somebody drank, smallest first.
+  /// One per standard size somebody drank, smallest first. If nobody drank one,
+  /// only that of [mainSizeML].
   final List<SizePodium> podiums;
 
   /// The chosen high- and lowlights, in the order of [AwardType].
@@ -71,7 +72,7 @@ class EventRecap {
 /// replay; empty if there are fewer than two.
 typedef SizePodium = ({int sizeML, List<Session> runs, List<RecapRacer> race});
 
-/// A glass of the race. [ticks] are ms since the start signal, [place] is the
+/// A funnel of the race. [ticks] are ms since the start signal, [place] is the
 /// one on the podium (not everyone there has a measurement).
 typedef RecapRacer = ({int place, Session run, List<int> ticks});
 

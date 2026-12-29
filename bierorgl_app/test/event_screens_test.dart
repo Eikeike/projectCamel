@@ -31,6 +31,7 @@ import 'package:project_camel/services/trichter_data_handler.dart';
 import 'package:project_camel/services/trichter_scanner_service.dart';
 import 'package:project_camel/theme/success_colors.dart';
 import 'package:project_camel/theme/theme_provider.dart';
+import 'package:project_camel/widgets/event_recap/funnel_painter.dart';
 import 'package:project_camel/widgets/event_recap/own_recap_card.dart';
 import 'package:project_camel/widgets/event_recap/recap_awards.dart';
 import 'package:project_camel/widgets/event_recap/recap_numbers.dart';
@@ -476,7 +477,8 @@ void main() {
           findsOneWidget);
     });
 
-    testWidgets('has a podium and a race for every size', (tester) async {
+    testWidgets('has a podium and a race for every standard size',
+        (tester) async {
       await _openApp(tester, events: [
         _kirmes
       ], runs: [
@@ -484,6 +486,8 @@ void main() {
         _run('u4', 2000, size: 330, values: '[1000,2000]'),
         _run('u2', 2500, size: 330, values: '[1000,2500]'),
         _run('u5', 1500, size: 200),
+        // Both would be called "0.25 L".
+        _run('u6', 1400, size: 250), _run('u7', 1300, size: 251),
       ]);
       await _tap(tester, find.text('Kirmes'));
       List<String?> podium() => [
@@ -495,6 +499,7 @@ void main() {
       Finder chip(String label) =>
           find.widgetWithText(ChoiceChip, keepUnits(label));
 
+      expect(find.byType(ChoiceChip), findsNWidgets(3));
       expect(podium(), ['u1', 'u2', 'u3']);
       expect(find.byType(RecapRace), findsNothing);
 
@@ -635,7 +640,7 @@ void main() {
       final runs = [
         _run('u1', 3000, values: '[1000,2000,3000]'),
         _run('u2', 4000, values: '[2000,4000]'),
-        _run('u3', 5000), // no measurement, no glass
+        _run('u3', 5000), // no measurement, no funnel
       ];
       final start = find.text('Rennen starten');
       final again = find.text('Nochmal ansehen');
@@ -680,7 +685,35 @@ void main() {
         }
       });
 
-      testWidgets('has every glass below its podium step', (tester) async {
+      testWidgets('empties every funnel along its measurement',
+          (tester) async {
+        await open(tester, runs);
+        // From left to right: second, first.
+        List<double> drunk() => [
+              for (final paint in tester.widgetList<CustomPaint>(
+                  find.descendant(
+                      of: find.byType(RecapRace),
+                      matching: find.byType(CustomPaint))))
+                if (paint.painter case final FunnelPainter funnel)
+                  funnel.drunk,
+            ];
+        expect(drunk(), [0, 0]);
+
+        await tester.ensureVisible(start);
+        await tester.pump();
+        await tester.tap(start);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 1500));
+        expect(drunk(), [moreOrLessEquals(0.375), moreOrLessEquals(0.5)]);
+
+        await tester.pump(const Duration(milliseconds: 1500));
+        expect(drunk(), [moreOrLessEquals(0.75), 1]);
+
+        await tester.pumpAndSettle();
+        expect(drunk(), [1, 1]);
+      });
+
+      testWidgets('has every funnel below its podium step', (tester) async {
         for (final missing in [null, 'u1', 'u2', 'u3']) {
           await open(tester, [
             for (final (i, id) in ['u1', 'u2', 'u3'].indexed)
@@ -688,12 +721,12 @@ void main() {
                   values: id == missing ? null : '[1000,2000]'),
           ]);
           for (final id in ['u1', 'u2', 'u3']) {
-            final glass = inside(RecapRace, 'name-$id');
+            final name = inside(RecapRace, 'name-$id');
             if (id == missing) {
-              expect(glass, findsNothing);
+              expect(name, findsNothing);
               continue;
             }
-            expect(tester.getCenter(glass).dx,
+            expect(tester.getCenter(name).dx,
                 tester.getCenter(inside(PodiumSession, 'name-$id')).dx,
                 reason: '$id without $missing');
           }

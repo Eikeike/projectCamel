@@ -185,21 +185,31 @@ void main() {
           [('b', 2000), ('a', 3000), ('d', 4000)]);
     });
 
-    test('there is one for every size, smallest first', () {
+    test('there is one for every standard size, smallest first', () {
       final recap = recapOf([
         run('a', 5000), run('b', 4000),
         run('a', 2000, size: 330, values: '[1000,2000]'),
         run('b', 3000, size: 330, values: '[1000,3000]'),
-        run('c', 9000, size: 750),
+        run('c', 9000, size: 200),
+        run('c', 3000, size: 250), run('a', 3000, size: 251), // odd sizes
         run('d', 0, size: 200), // no time
-        run(null, 900, size: 400), // nobody to put on it
+        run(null, 900, size: 200), // nobody to put on it
       ]);
       expect([
         for (final podium in recap.podiums)
           (podium.sizeML, podium.runs.map((r) => r.userID).join())
-      ], [(330, 'ab'), (500, 'ba'), (750, 'c')]);
-      expect(recap.podiums.map((p) => p.race.length), [2, 0, 0]);
+      ], [(200, 'c'), (330, 'ab'), (500, 'ba')]);
+      expect(recap.podiums.map((p) => p.race.length), [0, 2, 0]);
       expect(recap.mainPodium!.sizeML, 500);
+    });
+
+    test('an odd size only has one if nobody drank a standard one', () {
+      final odd = [
+        run('a', 5000, size: 250), run('b', 4000, size: 250),
+        run('c', 3000, size: 251),
+      ];
+      expect(recapOf(odd).podiums.single.sizeML, 250);
+      expect(recapOf([...odd, run('d', 9000)]).podiums.single.sizeML, 500);
     });
 
     test('same time: the earlier run wins', () {
