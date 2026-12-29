@@ -1,0 +1,21 @@
+# Pins the Zephyr version the firmware release workflow builds with.
+# A local build inside zephyrproject/ does not use this file; it keeps using
+# the Zephyr checkout of that workspace.
+manifest:
+  remotes:
+    - name: zephyrproject-rtos
+      url-base: https://github.com/zephyrproject-rtos
+  projects:
+    - name: zephyr
+      remote: zephyrproject-rtos
+      revision: v4.5.1
+      import:
+        name-allowlist:
+          - cmsis_6
+          - hal_nordic
+          - mbedtls
+          - mcuboot
+          - tf-psa-crypto
+          - zcbor
+  self:
+    path: trichter-device

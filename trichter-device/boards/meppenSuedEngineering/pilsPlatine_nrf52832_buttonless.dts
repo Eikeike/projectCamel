@@ -1,6 +1,6 @@
 /* pilsplatine_nrf52832_buttonless.dts */
 /dts-v1/;
-#include "pilsplatine_common.dtsi"
+#include "pilsPlatine_common.dtsi"
 
 
 / {

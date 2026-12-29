@@ -48,6 +48,8 @@ dependencies:
   http: ^1.6.0
 
   mcumgr_flutter: ^0.10.1
+  # Checks the downloaded firmware against the manifest
+  crypto: ^3.0.0
 
   # Profilbild: auswählen/aufnehmen, zuschneiden, lokal ablegen
   image_picker: ^1.2.4

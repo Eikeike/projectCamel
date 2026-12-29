@@ -1,0 +1,126 @@
+name: Firmware release
+
+# Builds the trichter-device application and publishes it as a release:
+#   1. writes the entered version into trichter-device/prj.conf
+#   2. builds the buttonless variant with the Zephyr version from west.yml
+#   3. creates the release trichter-<version> with zephyr.signed.bin
+#   4. commits the version and firmware-manifest.json to main
+# The app reads that manifest to find updates.
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: New firmware version, for example 1.3.0
+        required: true
+        type: string
+      notes:
+        description: What changed (text of the release)
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: firmware-release
+
+env:
+  VERSION: ${{ inputs.version }}
+  TAG: trichter-${{ inputs.version }}
+
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set version
+        run: python3 trichter-device/scripts/firmware_release.py bump "$VERSION"
+
+      - name: Check that the release is new
+        env:
+          GIT_TERMINAL_PROMPT: 0
+        run: |
+          existing=$(git ls-remote --tags origin "refs/tags/$TAG")
+          if [ -n "$existing" ]; then
+            echo "::error::Tag $TAG already exists"
+            exit 1
+          fi
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+
+      - name: Set up Zephyr
+        uses: zephyrproject-rtos/action-zephyr-setup@0730177bc65c3964b56af3574230381f6a783a40 # main
+        with:
+          app-path: trichter-device
+          toolchains: arm-zephyr-eabi
+
+      - name: Build
+        working-directory: trichter-device
+        run: west build -b pilsPlatine/nrf52832/buttonless .
+
+      - name: Write manifest
+        run: >
+          python3 trichter-device/scripts/firmware_release.py manifest
+          trichter-device/build/zephyr/zephyr.signed.bin
+          "https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/zephyr.signed.bin"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: firmware
+          if-no-files-found: error
+          path: |
+            trichter-device/prj.conf
+            trichter-device/firmware-manifest.json
+            trichter-device/build/zephyr/zephyr.signed.bin
+
+  # Separate job, so that no build step runs with write access.
+  publish:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: firmware
+          path: trichter-device
+
+      - name: Commit and tag
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add trichter-device/prj.conf trichter-device/firmware-manifest.json
+          git commit -m "Firmware $VERSION"
+          git tag "$TAG"
+
+      - name: Create draft release
+        env:
+          NOTES: ${{ inputs.notes }}
+        run: >
+          gh release create "$TAG" --draft --title "$TAG" --notes "$NOTES"
+          trichter-device/build/zephyr/zephyr.signed.bin
+
+      # Fails without changing anything if main has moved since the start.
+      - name: Push commit and tag
+        id: push
+        run: git push --atomic origin HEAD:refs/heads/main "refs/tags/$TAG"
+
+      - name: Publish release
+        run: gh release edit "$TAG" --draft=false
+
+      - name: Remove draft after a failed push
+        if: failure() && steps.push.outcome == 'failure'
+        run: gh release delete "$TAG" --yes

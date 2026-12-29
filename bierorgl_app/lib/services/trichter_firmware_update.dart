@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:crypto/crypto.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
 
@@ -14,16 +15,40 @@ import 'package:mcumgr_flutter/models/firmware_upgrade_mode.dart';
 // MODELS
 // ============================================================================
 
+/// The latest released firmware, as described by firmware-manifest.json.
+/// The "Firmware release" GitHub workflow writes that file.
+class FirmwareManifest {
+  final String version;
+  final Uri url;
+  final int size;
+  final String sha256;
+
+  FirmwareManifest({
+    required this.version,
+    required this.url,
+    required this.size,
+    required this.sha256,
+  });
+
+  factory FirmwareManifest.fromJson(Map<String, dynamic> json) =>
+      FirmwareManifest(
+        version: json['version'] as String,
+        url: Uri.parse(json['url'] as String),
+        size: json['size'] as int,
+        sha256: json['sha256'] as String,
+      );
+}
+
 class FirmwareInfo {
   final String currentVersion;
-  final String? latestVersion;
-  final String? releaseUrl;
+  final FirmwareManifest? manifest;
   final bool isUpdateAvailable;
+
+  String? get latestVersion => manifest?.version;
 
   FirmwareInfo({
     required this.currentVersion,
-    this.latestVersion,
-    this.releaseUrl,
+    this.manifest,
     required this.isUpdateAvailable,
   });
 }
@@ -73,36 +98,19 @@ class FirmwareUpdateState {
 // ============================================================================
 
 class FirmwareUpdateService {
-  static const String owner = 'Eikeike';
-  static const String repo = 'projectCamel';
-  static const String prefix = 'trichter-';
+  static final Uri manifestUrl = Uri.parse(
+      'https://raw.githubusercontent.com/Eikeike/projectCamel/main/trichter-device/firmware-manifest.json');
 
-  Future<String?> getLatestFirmwareVersion() async {
+  Future<FirmwareManifest> getLatestFirmware() async {
     try {
-      final response = await http.get(
-        Uri.parse('https://api.github.com/repos/$owner/$repo/releases'),
-      );
-
-      if (response.statusCode == 200) {
-        final List<dynamic> releases = json.decode(response.body);
-        final trichterReleases = releases.where((release) {
-          final tagName = release['tag_name'] as String;
-          return tagName.startsWith(prefix);
-        }).toList();
-
-        if (trichterReleases.isNotEmpty) {
-          trichterReleases.sort((a, b) {
-            final versionA = (a['tag_name'] as String).replaceFirst(prefix, '');
-            final versionB = (b['tag_name'] as String).replaceFirst(prefix, '');
-            return _compareVersions(versionB, versionA);
-          });
-          final latest = trichterReleases.first;
-          return (latest['tag_name'] as String).replaceFirst(prefix, '');
-        }
+      final response = await http.get(manifestUrl);
+      if (response.statusCode != 200) {
+        throw Exception('HTTP ${response.statusCode}');
       }
-      return null;
+      return FirmwareManifest.fromJson(
+          json.decode(response.body) as Map<String, dynamic>);
     } catch (e) {
-      throw Exception('GitHub API Error: $e');
+      throw Exception('Firmware manifest could not be loaded: $e');
     }
   }
 
@@ -110,15 +118,18 @@ class FirmwareUpdateService {
     return _compareVersions(latestVersion, currentVersion) > 0;
   }
 
-  Future<Uint8List> downloadFirmware(String version) async {
-    final assetUrl =
-        'https://github.com/$owner/$repo/releases/download/$prefix$version/zephyr.signed.bin';
-    final response = await http.get(Uri.parse(assetUrl));
-    if (response.statusCode == 200) {
-      return response.bodyBytes;
-    } else {
+  /// Downloads the image and checks that it is exactly the released one.
+  Future<Uint8List> downloadFirmware(FirmwareManifest manifest) async {
+    final response = await http.get(manifest.url);
+    if (response.statusCode != 200) {
       throw Exception('Download Failed: ${response.statusCode}');
     }
+    final image = response.bodyBytes;
+    if (image.length != manifest.size ||
+        sha256.convert(image).toString() != manifest.sha256) {
+      throw Exception('Downloaded firmware does not match the manifest');
+    }
+    return image;
   }
 
   static int _compareVersions(String v1, String v2) {
@@ -189,24 +200,18 @@ class FirmwareUpdateNotifier extends Notifier<FirmwareUpdateState> {
       String currentVersion, int generation) async {
     try {
       final service = ref.read(firmwareUpdateServiceProvider);
-      final latestVersion = await service.getLatestFirmwareVersion();
+      final manifest = await service.getLatestFirmware();
       if (generation != _checkGeneration) return;
 
-      if (latestVersion == null) {
-        state =
-            state.copyWith(isLoading: false, error: 'No GitHub version found');
-        return;
-      }
-
       final isUpdateAvailable =
-          service.isNewerVersion(currentVersion, latestVersion);
+          service.isNewerVersion(currentVersion, manifest.version);
       _lastCheckKey = currentVersion;
 
       state = state.copyWith(
         isLoading: false,
         firmwareInfo: FirmwareInfo(
           currentVersion: currentVersion,
-          latestVersion: latestVersion,
+          manifest: manifest,
           isUpdateAvailable: isUpdateAvailable,
         ),
       );
@@ -217,7 +222,8 @@ class FirmwareUpdateNotifier extends Notifier<FirmwareUpdateState> {
   }
 
   Future<void> performUpdate(String deviceId) async {
-    if (state.firmwareInfo?.latestVersion == null) {
+    final manifest = state.firmwareInfo?.manifest;
+    if (manifest == null) {
       state = state.copyWith(error: 'No update version available');
       return;
     }
@@ -231,8 +237,7 @@ class FirmwareUpdateNotifier extends Notifier<FirmwareUpdateState> {
 
     try {
       final service = ref.read(firmwareUpdateServiceProvider);
-      final version = state.firmwareInfo!.latestVersion!;
-      final firmwareData = await service.downloadFirmware(version);
+      final firmwareData = await service.downloadFirmware(manifest);
 
       final managerFactory = mcumgr.FirmwareUpdateManagerFactory();
       _updateManager = await managerFactory.getUpdateManager(deviceId);

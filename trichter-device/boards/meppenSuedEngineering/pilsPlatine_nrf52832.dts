@@ -1,6 +1,6 @@
 /* pilsplatine_nrf52832.dts */
 /dts-v1/;
-#include "pilsplatine_common.dtsi"
+#include "pilsPlatine_common.dtsi"
 
 / {
     /* Add the extra buttons to the existing container */

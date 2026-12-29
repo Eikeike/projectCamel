@@ -94,6 +94,19 @@ Der korrekte command zum flashen ist:
 
 	mcumgr image upload .\build\zephyr\zephyr.signed.bin -c serial_1
 
+Firmware-Release über GitHub Actions
+-------------------------------------
+Der Workflow **Firmware release** baut die Applikation (buttonless) und veröffentlicht sie:
+
+1. Auf GitHub: Actions → Firmware release → Run workflow (Branch **main**)
+
+2. Neue Version eingeben, z.B. 1.3.0. Sie muss höher sein als :code:`CONFIG_BT_DIS_SW_REV_STR` in prj.conf
+
+Der Workflow trägt die Version in prj.conf ein, erstellt das Release :code:`trichter-<Version>` und aktualisiert firmware-manifest.json auf main.
+Die App liest dieses Manifest, um Updates zu finden. prj.conf und Manifest für ein Release also nicht von Hand ändern.
+
+Die Zephyr-Version für den Workflow steht in west.yml. Lokale Builds nutzen weiterhin die eigene Zephyr-Installation.
+
 Serial port
 ------------
 Am leichtesten:
