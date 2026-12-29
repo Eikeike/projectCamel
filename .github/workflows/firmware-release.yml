@@ -106,11 +106,13 @@ jobs:
           git commit -m "Firmware $VERSION"
           git tag "$TAG"
 
+      # The tag is only local at this point, and gh refuses that without --target.
+      # The pushed tag decides the commit: it exists before the draft is published.
       - name: Create draft release
         env:
           NOTES: ${{ inputs.notes }}
         run: >
-          gh release create "$TAG" --draft --title "$TAG" --notes "$NOTES"
+          gh release create "$TAG" --draft --target main --title "$TAG" --notes "$NOTES"
           trichter-device/build/zephyr/zephyr.signed.bin
 
       # Fails without changing anything if main has moved since the start.
