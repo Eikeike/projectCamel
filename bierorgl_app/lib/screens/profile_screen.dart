@@ -11,6 +11,7 @@ import 'package:project_camel/models/volume_filter.dart';
 import 'package:project_camel/providers.dart';
 import 'package:project_camel/screens/event_detail_screen.dart';
 // import 'package:project_camel/screens/new_session_screen.dart';
+import 'package:project_camel/widgets/chip_row.dart';
 import 'package:project_camel/widgets/groups_card.dart';
 import 'package:project_camel/widgets/map_layers.dart';
 import 'package:project_camel/widgets/pie_chart.dart';
@@ -432,11 +433,11 @@ class _UserInfoHeader extends StatelessWidget {
   }
 }
 
-class _FilterSection extends StatelessWidget {
+class _FilterSection extends ConsumerWidget {
   const _FilterSection();
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     return Column(
       children: [
         Container(
@@ -458,57 +459,18 @@ class _FilterSection extends StatelessWidget {
             ],
           ),
         ),
-        Row(
-          children: [
-            for (final (i, v) in VolumeFilter.values.indexed) ...[
-              if (i > 0) const SizedBox(width: 12),
-              _VolumeChip(value: v),
+        SizedBox(
+          width: double.infinity,
+          child: ChipRow(
+            options: [
+              for (final filter in VolumeFilter.values)
+                (value: filter, label: filter.label),
             ],
-          ],
+            selected: ref.watch(volumeFilterProvider),
+            onSelected: ref.read(volumeFilterProvider.notifier).setFilter,
+          ),
         ),
       ],
-    );
-  }
-}
-
-class _VolumeChip extends ConsumerWidget {
-  final VolumeFilter value;
-
-  const _VolumeChip({required this.value});
-
-  String get text => value.label;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final isSelected = ref.watch(volumeFilterProvider) == value;
-    final theme = Theme.of(context);
-    final colorScheme = theme.colorScheme;
-
-    return Expanded(
-      child: GestureDetector(
-        onTap: () => ref.read(volumeFilterProvider.notifier).setFilter(value),
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 200),
-          padding: const EdgeInsets.symmetric(vertical: 8),
-          decoration: BoxDecoration(
-            color: isSelected ? colorScheme.primary : colorScheme.surface,
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(
-              color: isSelected
-                  ? colorScheme.primary
-                  : colorScheme.surfaceContainer,
-            ),
-          ),
-          child: Text(
-            text,
-            textAlign: TextAlign.center,
-            style: theme.textTheme.labelLarge?.copyWith(
-              fontWeight: FontWeight.w600,
-              color: isSelected ? colorScheme.onPrimary : colorScheme.onSurface,
-            ),
-          ),
-        ),
-      ),
     );
   }
 }

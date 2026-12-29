@@ -1031,6 +1031,36 @@ void main() {
     });
   });
 
+  testWidgets('the volume filter of the profile looks like the other chips',
+      (tester) async {
+    await _openApp(tester,
+        events: [_kirmes],
+        runs: [
+          _run('u1', 3000), _run('u1', 4000), _run('u1', 2000, size: 330),
+        ],
+        tab: 'Profil');
+    final chips = find.byType(ChoiceChip);
+    List<String> selected() => [
+          for (final chip in tester.widgetList<ChoiceChip>(chips))
+            if (chip.selected) (chip.label as Text).data!,
+        ];
+    /// The number of runs in the first card.
+    Finder count(String n) => find.text(n);
+
+    expect(chips, findsNWidgets(4));
+    expect(selected(), ['Alle']);
+    expect(count('3'), findsOneWidget);
+    for (final chip in tester.widgetList<ChoiceChip>(chips)) {
+      expect((chip.selectedColor, chip.labelStyle, chip.showCheckmark),
+          (null, null, false));
+    }
+
+    await _tap(tester, find.widgetWithText(ChoiceChip, keepUnits('0.5 L')));
+    expect(selected(), [keepUnits('0.5 L')]);
+    expect(count('2'), findsOneWidget);
+    expect(count('3'), findsNothing);
+  });
+
   group('groups', () {
     const one = AppGroup(id: 'a', name: 'Bootcamp');
     const two = AppGroup(id: 'b', name: 'Opas Freunde');
