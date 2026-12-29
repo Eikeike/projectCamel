@@ -81,6 +81,7 @@ class UserRepository {
       }
     });
     _bus.add(DbTopic.users);
+    if (groupID != null) _bus.add(DbTopic.groups);
     onLocalChange?.call();
     return guest.id;
   }

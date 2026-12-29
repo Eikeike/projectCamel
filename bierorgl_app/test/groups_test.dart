@@ -18,6 +18,7 @@ import 'package:project_camel/repositories/sesion_repository.dart';
 import 'package:project_camel/repositories/user_repository.dart';
 import 'package:project_camel/services/auto_sync_controller.dart';
 import 'package:project_camel/services/database_helper.dart';
+import 'package:project_camel/services/group_service.dart';
 import 'package:project_camel/services/session_state_provider.dart';
 import 'package:project_camel/services/sync_service.dart';
 import 'package:project_camel/theme/theme_provider.dart';
@@ -571,6 +572,122 @@ void main() {
         expect(people(), {'tim', 'ben', 'carl'});
         expect(state().selectedUserID, 'carl');
       });
+    });
+  });
+
+  group('what the user does with groups', () {
+    late GroupService service;
+    late List<String> activated;
+    late int syncs;
+
+    setUp(() async {
+      activated = [];
+      syncs = 0;
+      service = GroupService(
+          api: api,
+          groups: groups,
+          activate: activated.add,
+          syncNow: () => syncs++);
+      onGroups = () => [
+            serverGroup('a', ['tim', 'anna']),
+            serverGroup('b', ['tim']),
+          ];
+      onFeed = (query) => feedPage([
+            for (final (i, id) in ['tim', 'anna', 'ben'].indexed)
+              change(i + 1, 'user', id, 'upsert', {'id': id, 'username': id}),
+          ], next: 3, epoch: 'e');
+      await sync.sync();
+      api.calls.clear();
+    });
+
+    /// Answers one more path, the others as before.
+    void answer(String method, String path, dynamic Function() body) {
+      final before = api.handler;
+      api.handler = (m, p, data, query) =>
+          m == method && p == path ? body() : before(m, p, data, query);
+    }
+
+    Future<List<String>> members(String groupID) async => [
+          for (final m in await groups.getMembers(groupID))
+            '${m.user.displayName}${m.isAdmin ? '*' : ''}',
+        ];
+    Future<Map<String, int>> counts() async =>
+        {for (final g in await groups.getGroups()) g.id: g.memberCount};
+
+    test('joining adds the group at the end and makes it active', () async {
+      answer('POST', '/api/groups/join/',
+          () => serverGroup('0', ['ben', 'tim', 'unknown']));
+      await service.join('ABCDEFGH');
+      expect(await counts(), {'a': 2, 'b': 1, '0': 3});
+      expect((await groups.getGroups()).last.id, '0');
+      // The profile of the third one comes with the sync.
+      expect(await members('0'), ['ben', 'tim']);
+      expect(activated, ['0']);
+      expect(syncs, 1);
+    });
+
+    test('an invalid code changes nothing', () async {
+      answer('POST', '/api/groups/join/', () => throw httpError(404, '/'));
+      await expectLater(service.join('ABCDEFGH'), throwsA(isA<DioException>()));
+      expect(await counts(), {'a': 2, 'b': 1});
+      expect(activated, isEmpty);
+      expect(syncs, 0);
+    });
+
+    test('renaming keeps the order, and who left meanwhile is gone', () async {
+      answer('PATCH', '/api/groups/a/',
+          () => serverGroup('a', ['tim'], role: 'admin')..['name'] = 'Neu');
+      await service.rename('a', 'Neu');
+      final [first, second] = await groups.getGroups();
+      expect((first.name, first.isAdmin, first.memberCount), ('Neu', true, 1));
+      expect((second.name, second.memberCount), ('Gruppe b', 1));
+    });
+
+    test('a guest that was not uploaded yet stays a member', () async {
+      await users.insertGuest('Opa', groupID: 'a');
+      expect(await members('a'), ['anna', 'tim', 'Opa (Gast)']);
+      answer('PATCH', '/api/groups/a/', () => serverGroup('a', ['tim']));
+      await service.rename('a', 'Neu');
+      expect(await members('a'), ['tim', 'Opa (Gast)']);
+    });
+
+    test('removing someone and leaving', () async {
+      await service.removeMember('a', 'anna');
+      expect(await members('a'), ['tim']);
+      expect(await groups.isInNoGroup(), isFalse);
+
+      await service.leave('a', 'tim');
+      expect(await counts(), {'b': 1});
+      await service.leave('b', 'tim');
+      expect(await rows('GroupMember'), isEmpty);
+      expect(await groups.isInNoGroup(), isTrue);
+      expect(api.calls, [
+        'DELETE /api/groups/a/members/anna/',
+        'DELETE /api/groups/a/members/tim/',
+        'DELETE /api/groups/b/members/tim/',
+      ]);
+      expect(syncs, 3);
+    });
+
+    test('"in no group" is only said if the server said so', () async {
+      onGroups = () => throw httpError(404, '/api/groups/');
+      await sync.sync();
+      expect(await names(), isEmpty);
+      expect(await groups.isInNoGroup(), isFalse);
+      onGroups = () => [];
+      await sync.sync();
+      expect(await groups.isInNoGroup(), isTrue);
+    });
+
+    test('counts what still has to be uploaded in a group', () async {
+      await sessions.saveSessionForSync(run('r1', group: 'a'));
+      await sessions.saveSessionForSync(run('r2', group: 'b'));
+      await events.saveEventForSync(
+          const Event(id: 'e1', name: 'Kirmes', groupID: 'a'));
+      expect(await groups.countPending('a'), 2);
+      expect(await groups.countPending('b'), 1);
+      await sessions.markSynced('r1', 1, deleted: false);
+      expect(await groups.countPending('a'), 1);
     });
   });
 

@@ -24,6 +24,7 @@ import 'package:project_camel/screens/event_edit_screen.dart';
 import 'package:project_camel/screens/new_session_screen.dart';
 import 'package:project_camel/services/auto_sync_controller.dart';
 import 'package:project_camel/services/database_helper.dart';
+import 'package:project_camel/services/invite_link.dart';
 import 'package:project_camel/services/session_state_provider.dart';
 import 'package:project_camel/services/trichter_connection_service.dart';
 import 'package:project_camel/services/trichter_data_handler.dart';
@@ -229,6 +230,8 @@ Future<_Events> _openApp(
         trichterScanProvider.overrideWith(_FakeScanner.new),
         trichterDataHandlerProvider.overrideWith(_FakeData.new),
         groupsProvider.overrideWith((ref) => Stream.value(groups)),
+        isInNoGroupProvider.overrideWith((ref) => Stream.value(false)),
+        appLinksProvider.overrideWithValue(const Stream.empty()),
         databaseHelperProvider.overrideWithValue(_Database(pending)),
         leaderboardUsersProvider.overrideWith((ref) => Stream.value([])),
         userByIdProvider.overrideWith(

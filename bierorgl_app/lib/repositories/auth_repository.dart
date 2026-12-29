@@ -266,6 +266,11 @@ class AuthRepository implements ApiClient {
   }
 
   @override
+  Future<Response> patch(String path, {dynamic data}) {
+    return _dio.patch(path, data: data);
+  }
+
+  @override
   Future<Response> delete(String path, {dynamic data}) {
     return _dio.delete(path, data: data);
   }

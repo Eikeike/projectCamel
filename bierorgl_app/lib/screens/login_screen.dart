@@ -4,6 +4,7 @@ import 'package:project_camel/screens/password_reset_screen.dart';
 import 'package:project_camel/screens/register_screen.dart';
 
 import 'package:project_camel/auth/auth_providers.dart';
+import 'package:project_camel/services/invite_link.dart';
 import 'package:project_camel/widgets/feedback.dart';
 import 'package:project_camel/widgets/login_form.dart';
 import 'package:project_camel/widgets/unauthed/auth_header.dart';
@@ -38,7 +39,9 @@ class LoginScreen extends ConsumerWidget {
             children: [
               AuthHeader(
                 title: 'BIERORGL',
-                subtitle: 'Anmelden um fortzufahren',
+                subtitle: ref.watch(pendingInviteProvider) == null
+                    ? 'Anmelden um fortzufahren'
+                    : 'Anmelden, um der Gruppe beizutreten',
                 compact: keyboardOpen,
               ),
               SizedBox(height: keyboardOpen ? 20 : 48),

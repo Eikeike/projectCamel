@@ -6,6 +6,7 @@ import 'package:project_camel/screens/debug_measurement_screen.dart';
 import 'package:project_camel/screens/debug_screen.dart';
 import 'package:project_camel/screens/new_event_screen.dart';
 import 'package:project_camel/screens/new_session_screen.dart';
+import 'package:project_camel/screens/no_group_screen.dart';
 import 'package:project_camel/services/auto_sync_controller.dart';
 import 'package:project_camel/services/debug_mode_provider.dart';
 import 'package:project_camel/services/trichter_connection_service.dart';
@@ -91,6 +92,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         showSnack(context, next.error!, type: SnackType.error);
       }
     });
+
+    if (ref.watch(isInNoGroupProvider).value ?? false) {
+      return const NoGroupScreen();
+    }
 
     return Scaffold(
       body: _screens[_currentIndex],

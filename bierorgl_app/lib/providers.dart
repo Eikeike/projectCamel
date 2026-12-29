@@ -22,6 +22,7 @@ import 'package:project_camel/services/avatar_picker.dart';
 import 'package:project_camel/services/avatar_store.dart';
 import 'package:project_camel/services/database_helper.dart';
 import 'package:project_camel/services/event_recap_service.dart';
+import 'package:project_camel/services/group_service.dart';
 import 'package:project_camel/services/sync_service.dart';
 import 'package:project_camel/auth/auth_providers.dart';
 import 'package:project_camel/theme/theme_provider.dart';
@@ -102,6 +103,40 @@ class ActiveGroupNotifier extends Notifier<String?> {
 final activeGroupProvider = NotifierProvider<ActiveGroupNotifier, String?>(
   ActiveGroupNotifier.new,
 );
+
+/// Whether the user is in no group. Not the same as an empty
+/// [groupsProvider]: that is also empty if we don't know their groups.
+final isInNoGroupProvider = StreamProvider<bool>((ref) {
+  final repo = ref.watch(groupRepositoryProvider);
+  final bus = ref.watch(dbChangeBusProvider);
+
+  return watchQuery(
+    bus: bus.stream,
+    topic: DbTopic.groups,
+    query: repo.isInNoGroup,
+  );
+});
+
+final groupMembersProvider = StreamProvider.autoDispose
+    .family<List<GroupMember>, String>((ref, groupID) {
+  final repo = ref.watch(groupRepositoryProvider);
+  final bus = ref.watch(dbChangeBusProvider);
+
+  return watchQueryMulti(
+    bus: bus.stream,
+    topics: {DbTopic.groups, DbTopic.users},
+    query: () => repo.getMembers(groupID),
+  );
+});
+
+final groupServiceProvider = Provider<GroupService>((ref) {
+  return GroupService(
+    api: ref.watch(authRepositoryProvider),
+    groups: ref.watch(groupRepositoryProvider),
+    activate: (id) => ref.read(activeGroupProvider.notifier).select(id),
+    syncNow: () => ref.read(autoSyncControllerProvider).triggerSyncNow(),
+  );
+});
 
 /// --- User ---
 

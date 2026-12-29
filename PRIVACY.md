@@ -1,6 +1,6 @@
 # Terms of Service & Privacy Policy
 
-Last updated: 27 January 2026
+Last updated: 29 December 2026
 
 ## 1. Introduction
 Welcome to BIERORGL ("the App"). By creating an account or using our services, you agree to be bound by these Terms of Service ("Terms"). If you do not agree to these Terms, please do not use the App.
@@ -98,13 +98,22 @@ We collect and store the following personal data when you create an account:
 •⁠  ⁠Last name  
 •⁠  ⁠Password (stored only in hashed form)
 
+When you record a run, we store:
+
+•⁠  ⁠Date and time, amount and duration, including the measured curve  
+•⁠  ⁠Who it was recorded for, and the event it belongs to, if you choose one  
+•⁠  ⁠The location, if you allow the App to use it  
+•⁠  ⁠A title and a description, if you enter them
+
 When creating events, users may optionally provide:
 
 •⁠  ⁠Location information
 
+If you use groups, we store which groups you are in, since when, and the invites you create.
+
 Users may also optionally provide:
 
-•⁠  ⁠A profile picture. It is visible to all registered users of the App. Metadata contained in the photo, such as the place where it was taken, is removed before the picture is stored. You can replace or remove your picture at any time in your profile, and it is deleted together with your account. Copies may remain in our backups until these are overwritten.
+•⁠  ⁠A profile picture. It is visible to the members of your groups (see section 12). Metadata contained in the photo, such as the place where it was taken, is removed before the picture is stored. You can replace or remove your picture at any time in your profile, and it is deleted together with your account. Copies may remain in our backups until these are overwritten.
 
 We do not collect additional personal data beyond what is required to operate the App.
 
@@ -117,8 +126,7 @@ Your data is used solely for:
 •⁠  ⁠Creating and managing user accounts  
 •⁠  ⁠Authentication and security  
 •⁠  ⁠Providing core App functionality  
-•⁠  ⁠Displaying user-created events  
-•⁠  ⁠Displaying your profile picture to other users  
+•⁠  ⁠Displaying your events, runs and profile to the members of your groups  
 •⁠  ⁠Communication related to your account
 
 ---
@@ -130,6 +138,12 @@ Passwords are stored in hashed form. We apply reasonable technical and organizat
 ---
 
 ## 12. Data Sharing
+
+The App is organized in groups. You join a group with an invite from one of its members, or create your own.
+
+•⁠  ⁠The members of a group see your username, your name, your profile picture, and the runs and events you record in this group.  
+•⁠  ⁠Runs and events of one group are not shown to people who are only in other groups.  
+•⁠  ⁠If you leave a group, the runs and events you recorded there stay in it, with your name and profile picture. If you delete your account, your name and picture are removed from them.
 
 We do not sell or rent your personal data. Your information is not shared with third parties except where required by law.
 

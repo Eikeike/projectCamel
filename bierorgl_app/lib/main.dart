@@ -9,6 +9,8 @@ import 'providers.dart'; // Hier sollte dein autoSyncControllerProvider sein
 import 'auth/auth_providers.dart'; // Hier ist dein authControllerProvider
 import 'screens/login_screen.dart';
 import 'screens/home_screen.dart';
+import 'screens/join_screen.dart';
+import 'services/invite_link.dart';
 import 'widgets/environment_badge.dart';
 import 'widgets/feedback.dart';
 
@@ -160,6 +162,7 @@ class AuthGate extends ConsumerStatefulWidget {
 
 class _AuthGateState extends ConsumerState<AuthGate> {
   late final ProviderSubscription<AuthState> _authSub;
+  late final ProviderSubscription<String?> _inviteSub;
 
   // Sync when the app comes back to the foreground: picks up friends' runs
   // and retries uploads that failed while offline.
@@ -194,6 +197,7 @@ class _AuthGateState extends ConsumerState<AuthGate> {
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (!mounted) return;
           ref.read(autoSyncControllerProvider).triggerSyncNow();
+          _openInvite();
         });
       }
       if (wasAuthed && !isAuthed) {
@@ -203,11 +207,27 @@ class _AuthGateState extends ConsumerState<AuthGate> {
         });
       }
     });
+    _inviteSub = ref.listenManual(pendingInviteProvider, (_, code) {
+      if (code != null) _openInvite();
+    });
+  }
+
+  /// Opens the invite link that started the app or came in. If nobody is
+  /// logged in, it waits until someone is.
+  void _openInvite() {
+    if (!ref.read(authControllerProvider).isAuthenticated) return;
+    final code = ref.read(pendingInviteProvider.notifier).take();
+    if (code == null) return;
+    // On top of what is open, which may be a run that isn't saved yet. Only an
+    // older invite is replaced.
+    Navigator.of(context).pushAndRemoveUntil(JoinScreen.route(code: code),
+        (route) => route.settings.name != JoinScreen.routeName);
   }
 
   @override
   void dispose() {
     _lifecycle.dispose();
+    _inviteSub.close();
     _authSub.close();
     super.dispose();
   }

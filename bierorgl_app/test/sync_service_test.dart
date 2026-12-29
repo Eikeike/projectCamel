@@ -48,6 +48,9 @@ class FakeApi implements ApiClient {
   Future<Response> put(String path, {dynamic data}) =>
       _call('PUT', path, data: data);
   @override
+  Future<Response> patch(String path, {dynamic data}) =>
+      _call('PATCH', path, data: data);
+  @override
   Future<Response> delete(String path, {dynamic data}) =>
       _call('DELETE', path, data: data);
   @override

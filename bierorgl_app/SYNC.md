@@ -14,11 +14,13 @@ the trichter-api readme ("Sync rules").
 | Pending/synced bookkeeping shared by Event and Session | `lib/repositories/synced_table.dart` |
 | Push/pull with the server | `lib/services/sync_service.dart` |
 | The user's groups, and the active one | `lib/repositories/group_repository.dart`, `activeGroupProvider` in `lib/providers.dart` |
+| Join, invite, leave, manage a group | `lib/services/group_service.dart` |
+| Invite links (`bierorgl://join/<code>`) | `lib/services/invite_link.dart`, opened by `AuthGate` in `lib/main.dart` |
 | When a sync runs (debounce, one at a time) | `lib/services/auto_sync_controller.dart` |
 | Profile pictures: upload, download, local files | `lib/services/avatar_store.dart` |
 | Taking/choosing a photo and cropping it | `lib/services/avatar_picker.dart` |
 | How a user is displayed (guest, deleted user) | `User.displayName` / `userDisplayNameSql` in `lib/models/user.dart` |
-| Tests for all of the above | `test/sync_service_test.dart`, `test/groups_test.dart`, `test/avatar_test.dart` |
+| Tests for all of the above | `test/sync_service_test.dart`, `test/groups_test.dart`, `test/group_screens_test.dart`, `test/avatar_test.dart` |
 
 Screens never touch the database directly. They watch StreamProviders in
 `lib/providers.dart`, which re-run their query when a repository announces a
@@ -50,7 +52,10 @@ the user's groups own. `groupID` never changes.
   leaves the group out, the server picks one and the feed brings it back.
 - **No groups in the table** means "in none" only if `Metadata.groupsLoaded` is set.
   Otherwise we haven't asked yet, or the server has no groups (`404`). Then nothing is
-  filtered.
+  filtered. In none, `NoGroupScreen` replaces the tabs.
+- Joining, inviting, leaving and managing need a connection, they are never queued.
+  `GroupService` writes the server's answer into the tables right away and starts a sync
+  for the rest.
 - Joining or leaving a group changes the epoch the server sends, so the next pull is
   a full resync (below). That is what adds or removes the group's rows.
 

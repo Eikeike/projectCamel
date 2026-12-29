@@ -11,6 +11,7 @@ import 'package:project_camel/models/volume_filter.dart';
 import 'package:project_camel/providers.dart';
 import 'package:project_camel/screens/event_detail_screen.dart';
 // import 'package:project_camel/screens/new_session_screen.dart';
+import 'package:project_camel/widgets/groups_card.dart';
 import 'package:project_camel/widgets/map_layers.dart';
 import 'package:project_camel/widgets/pie_chart.dart';
 import 'package:project_camel/widgets/profile_avatar.dart';
@@ -185,6 +186,8 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                             // Statische User Info
                             _UserInfoHeader(user: user),
                             const SizedBox(height: 24),
+
+                            const GroupsCard(),
 
                             // Filter Section
                             const _FilterSection(),

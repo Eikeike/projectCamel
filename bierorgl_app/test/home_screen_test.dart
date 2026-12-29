@@ -59,6 +59,7 @@ void main() {
         trichterDataHandlerProvider.overrideWith(_FakeData.new),
         debugModeProvider.overrideWith(_DebugModeOn.new),
         groupsProvider.overrideWith((ref) => Stream.value([])),
+        isInNoGroupProvider.overrideWith((ref) => Stream.value(false)),
         sharedPreferencesProvider.overrideWithValue(prefs),
         leaderboardUsersProvider.overrideWith((ref) => Stream.value([])),
         allEventsProvider.overrideWith((ref) => Stream.value([])),
