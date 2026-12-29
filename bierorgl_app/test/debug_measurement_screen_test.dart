@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:project_camel/core/formatters.dart';
 import 'package:project_camel/models/debug_measurement.dart';
 import 'package:project_camel/models/trichter_diagnostics.dart';
 import 'package:project_camel/screens/debug_measurement_screen.dart';
@@ -48,9 +49,9 @@ void main() {
 
     await tester.pumpWidget(_app(_container(), measurement));
 
-    expect(find.text('21,5 °C'), findsOneWidget);
+    expect(find.text('21,5$unitSpace°C'), findsOneWidget);
     expect(find.text('3'), findsOneWidget);
-    expect(find.text('1234 ms'), findsOneWidget);
+    expect(find.text('1234${unitSpace}ms'), findsOneWidget);
     expect(find.text('500'), findsOneWidget);
     expect(find.text('Nach dem Messende'), findsNothing);
   });

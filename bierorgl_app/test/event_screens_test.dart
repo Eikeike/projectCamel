@@ -428,7 +428,8 @@ void main() {
 
   group('recap', () {
     Finder inside(Type section, String text) =>
-        find.descendant(of: find.byType(section), matching: find.text(text));
+        find.descendant(
+            of: find.byType(section), matching: find.text(keepUnits(text)));
 
     testWidgets('of a finished event', (tester) async {
       await _openApp(tester, events: [
@@ -449,7 +450,7 @@ void main() {
       expect(find.textContaining(keepUnits('2.8 L in 24 s reiner Trichterzeit')),
           findsOneWidget);
 
-      expect(find.text('Podium (0.5 L)'), findsOneWidget);
+      expect(find.text(keepUnits('Podium (0.5 L)')), findsOneWidget);
       final podium = tester.widget<PodiumSession>(find.byType(PodiumSession));
       expect(podium.entries.map((r) => r.userID), ['u2', 'u1', 'u3']);
 
@@ -720,7 +721,7 @@ void main() {
       expect(find.text('Stärkster Tag: Samstag'), findsNothing);
 
       await _tap(tester, find.widgetWithText(ChoiceChip, 'Sa 20.6.'));
-      expect(find.text('Gegen Ende 20 % langsamer'), findsOneWidget);
+      expect(find.text(keepUnits('Gegen Ende 20 % langsamer')), findsOneWidget);
 
       await _tap(tester, find.widgetWithText(ChoiceChip, 'Gesamt'));
       expect(find.text('Stärkster Tag: Samstag'), findsOneWidget);
@@ -735,10 +736,10 @@ void main() {
           [for (var i = 1; i <= count; i++) _run('u$i', 4000)];
 
       expect(text(AwardType.fireHose, 0.518),
-          'name-u1 mit 0.52 L/s in der Spitze');
+          keepUnits('name-u1 mit 0.52 L/s in der Spitze'));
       expect(text(AwardType.improvement, 19.6),
-          'name-u1 war 20 % schneller als je zuvor: 4.00 s (0.5 L)');
-      expect(text(AwardType.improvement, 0.2), contains('knapp 1 %'));
+          keepUnits('name-u1 war 20 % schneller als je zuvor: 4.00 s (0.5 L)'));
+      expect(text(AwardType.improvement, 0.2), contains(keepUnits('knapp 1 %')));
       expect(text(AwardType.firstRun, 1),
           'Zum allerersten Mal getrichtert: name-u1');
       expect(text(AwardType.firstRun, 3, firsts(3)),
@@ -746,17 +747,17 @@ void main() {
       expect(text(AwardType.firstRun, 4, firsts(4)),
           '4 Leute haben zum allerersten Mal getrichtert');
       expect(text(AwardType.clockwork, 0.03, [run, run, run]),
-          'name-u1: 3 × 0.5 L mit nur ±0.12 s Abweichung');
+          keepUnits('name-u1: 3 × 0.5 L mit nur ±0.12 s Abweichung'));
       expect(text(AwardType.bottomless, 3500, [run, run]),
-          'name-u1: 3.5 L in 2 Trichterungen');
+          keepUnits('name-u1: 3.5 L in 2 Trichterungen'));
       expect(text(AwardType.slowest, 14200),
-          'name-u1 ließ sich 14.20 s Zeit (0.5 L)');
+          keepUnits('name-u1 ließ sich 14.20 s Zeit (0.5 L)'));
       expect(text(AwardType.longestPause, 1200),
-          'name-u1: 1.20 s Pause mitten im Trichter');
+          keepUnits('name-u1: 1.20 s Pause mitten im Trichter'));
       expect(text(AwardType.slowdown, 50, [run, slower]),
-          'name-u1: erst 4.00 s, am Ende 6.00 s (0.5 L)');
+          keepUnits('name-u1: erst 4.00 s, am Ende 6.00 s (0.5 L)'));
       expect(text(AwardType.doubleShot, 250000, [run, slower]),
-          'name-u1: nach 4:10 min gleich der nächste Trichter');
+          keepUnits('name-u1: nach 4:10 min gleich der nächste Trichter'));
       expect(text(AwardType.lastRound, 1), '04:37 Uhr, name-u1');
     });
 

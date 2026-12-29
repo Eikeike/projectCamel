@@ -2,6 +2,7 @@ import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter/material.dart';
 // WICHTIG: Pfad zu deinem Session Model anpassen!
+import 'package:project_camel/core/formatters.dart';
 import 'package:project_camel/models/session.dart';
 import 'package:project_camel/models/volume_filter.dart';
 import './indicator.dart';
@@ -130,14 +131,14 @@ class _PieChart2State extends ConsumerState<PieChartSample2> {
       final double percentage = total > 0 ? (val / total * 100) : 0;
 
       // Titel formatieren: Keine Nachkommastellen (toStringAsFixed(0)) und "%" anhängen
-      final String title = val > 0 ? '${percentage.toStringAsFixed(0)}%' : '';
+      final String title = val > 0 ? formatPercent(percentage) : '';
 
       // -----------------------------
 
       return PieChartSectionData(
         color: item.color,
         value: val,
-        title: title, // Jetzt steht hier z.B. "40%"
+        title: title, // Jetzt steht hier z.B. "40 %"
         radius: radius,
         titleStyle: titleStyle?.copyWith(
           fontWeight: FontWeight.bold,

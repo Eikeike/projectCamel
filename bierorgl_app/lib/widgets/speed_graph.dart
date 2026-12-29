@@ -1,5 +1,6 @@
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
+import 'package:project_camel/core/formatters.dart';
 import 'package:project_camel/services/session_calculator_service.dart';
 
 class SessionChart extends StatelessWidget {
@@ -68,7 +69,7 @@ class SessionChart extends StatelessWidget {
                           getTitlesWidget: (v, m) => SideTitleWidget(
                             axisSide: m.axisSide,
                             space: 4,
-                            child: Text('${v.toStringAsFixed(2)} L/s',
+                            child: Text(formatFlow(v),
                                 style: theme.textTheme.labelSmall?.copyWith(
                                     color: theme.colorScheme.primary,
                                     fontWeight: FontWeight.bold)),
@@ -85,7 +86,8 @@ class SessionChart extends StatelessWidget {
                             return SideTitleWidget(
                               axisSide: m.axisSide,
                               space: 4,
-                              child: Text('${realVol.toStringAsFixed(1)} L',
+                              child: Text(
+                                  formatLiters(realVol * 1000, decimals: 1),
                                   style: theme.textTheme.labelSmall?.copyWith(
                                       color: theme.colorScheme.tertiary,
                                       fontWeight: FontWeight.bold)),
@@ -102,7 +104,7 @@ class SessionChart extends StatelessWidget {
                           getTitlesWidget: (v, m) => SideTitleWidget(
                             axisSide: m.axisSide,
                             space: 8,
-                            child: Text('${v.toStringAsFixed(1)}s',
+                            child: Text('${v.toStringAsFixed(1)}${unitSpace}s',
                                 style: theme.textTheme.labelSmall?.copyWith(
                                     color: theme.colorScheme.onSurface
                                         .withOpacity(0.5))),
@@ -176,7 +178,7 @@ class SessionChart extends StatelessWidget {
           // FLOW Linie
           if (s.barIndex == 1) {
             return LineTooltipItem(
-              '${s.y.toStringAsFixed(3)} L/s',
+              formatFlow(s.y, decimals: 3),
               TextStyle(
                 color: theme.colorScheme.primary,
                 fontWeight: FontWeight.bold,
@@ -187,7 +189,7 @@ class SessionChart extends StatelessWidget {
           // VOLUMEN Linie
           double realVol = (s.y / yLeftMax) * yRightMax;
           return LineTooltipItem(
-            '${realVol.toStringAsFixed(3)} L',
+            formatLiters(realVol * 1000, decimals: 3),
             TextStyle(
               color: theme.colorScheme.tertiary,
               fontWeight: FontWeight.bold,

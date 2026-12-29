@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:project_camel/core/formatters.dart';
 import '../models/debug_measurement.dart';
 import '../models/trichter_diagnostics.dart';
 import '../services/trichter_data_handler.dart';
@@ -58,7 +59,7 @@ class _DebugMeasurementScreenState
                 label: 'Gemessene Temperatur',
                 value: temperatureCelsius == null
                     ? 'Nicht verfügbar'
-                    : '$temperatureCelsius °C',
+                    : '$temperatureCelsius$unitSpace°C',
               ),
               const Divider(height: 1),
               _MeasurementValue(
@@ -68,7 +69,7 @@ class _DebugMeasurementScreenState
               const Divider(height: 1),
               _MeasurementValue(
                 label: 'Dauer',
-                value: '${measurement.durationMS} ms',
+                value: '${measurement.durationMS}${unitSpace}ms',
               ),
               const Divider(height: 1),
               _MeasurementValue(
@@ -101,8 +102,8 @@ class _DebugMeasurementScreenState
                       ? 'Messparameter'
                       : 'Messparameter (angepasst)',
                   value: 'Start: ${params.params.minTicks} Ticks in '
-                      '${params.params.windowMs} ms, '
-                      'Ende: ${params.params.endTimeoutMs} ms',
+                      '${params.params.windowMs}${unitSpace}ms, '
+                      'Ende: ${params.params.endTimeoutMs}${unitSpace}ms',
                 ),
               ],
             ],

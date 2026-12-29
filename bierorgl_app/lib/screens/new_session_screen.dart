@@ -382,7 +382,7 @@ class _SessionScreenState extends ConsumerState<SessionScreen> {
                   _volChip(size.label, size.ml!, state),
                 _volChip(
                   !VolumeFilter.isStandardSize(state.selectedVolumeML)
-                      ? '${state.selectedVolumeML}ml'
+                      ? '${state.selectedVolumeML}${unitSpace}ml'
                       : 'Eigene',
                   state.selectedVolumeML,
                   state,
@@ -455,12 +455,12 @@ class _SessionScreenState extends ConsumerState<SessionScreen> {
       },
       {
         'label': 'Ø FLOW',
-        'value': '${avgFlow.toStringAsFixed(2)} L/s',
+        'value': formatFlow(avgFlow),
         'sub': 'Durchschnittliche Rate'
       },
       {
         'label': 'PEAK FLOW',
-        'value': '${peakFlow.toStringAsFixed(2)} L/s',
+        'value': formatFlow(peakFlow),
         'sub': 'Maximale Saugkraft'
       },
     ];

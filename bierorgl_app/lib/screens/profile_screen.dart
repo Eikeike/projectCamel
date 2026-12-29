@@ -70,7 +70,7 @@ final _profileStatsProvider = Provider.autoDispose
     }
   }
 
-  String fastestTime = "0.00s";
+  String fastestTime = formatSeconds(0);
   if (filteredSessions.isNotEmpty && minMS > 0) {
     fastestTime = formatSeconds(minMS);
   }
@@ -89,7 +89,7 @@ final _profileStatsProvider = Provider.autoDispose
         }
       }
       if (validSessions > 0) {
-        avgText = "${(totalSpeed / validSessions).toStringAsFixed(3)} L/s";
+        avgText = formatFlow(totalSpeed / validSessions, decimals: 3);
         avgLabel = "Ø Speed";
       }
     } else {
@@ -566,7 +566,7 @@ class _StatsSection extends ConsumerWidget {
               child: _StatCard(
                 icon: Icons.sports_bar,
                 label: 'Gesamtvolumen',
-                value: '${stats.totalVolumeL.toStringAsFixed(1)} L',
+                value: formatLiters(stats.totalVolumeL * 1000, decimals: 1),
                 subtitle: 'Gesamt',
               ),
             ),

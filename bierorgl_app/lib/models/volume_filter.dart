@@ -1,3 +1,5 @@
+import 'package:project_camel/core/formatters.dart' show keepUnits;
+
 /// The beer sizes runs can be filtered by (profile and leaderboard).
 enum VolumeFilter {
   all(null, 'Alle'),
@@ -5,11 +7,13 @@ enum VolumeFilter {
   l033(330, '0.33 L'),
   l05(500, '0.5 L');
 
-  const VolumeFilter(this.ml, this.label);
+  const VolumeFilter(this.ml, this._label);
 
   /// The volume to match, or null for "all".
   final int? ml;
-  final String label;
+  final String _label;
+
+  String get label => keepUnits(_label);
 
   /// The standard beer sizes, i.e. everything but [all].
   static final sizes = [

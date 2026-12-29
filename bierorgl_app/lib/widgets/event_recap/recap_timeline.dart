@@ -98,7 +98,8 @@ class _RecapTimelineState extends State<RecapTimeline> {
       labelWidth: 24,
       notes: [
         'Primetime $primetime–${primetime + 1} Uhr',
-        if (slowdown != null) 'Gegen Ende ${slowdown.round()} % langsamer',
+        if (slowdown != null)
+          'Gegen Ende ${formatPercent(slowdown.round())} langsamer',
       ],
     );
   }

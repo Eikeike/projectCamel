@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:intl/intl.dart';
 import 'package:project_camel/models/volume_filter.dart';
 
@@ -17,6 +18,13 @@ const _weekdays = [
   'Samstag',
   'Sonntag',
 ];
+
+/// Goes between a number and its unit: about half a space, and never a line
+/// break. That is U+202F, but Android's Roboto draws it as wide as a normal
+/// space. So there it is a hair space, with a word joiner against the break.
+String get unitSpace => defaultTargetPlatform == TargetPlatform.android
+    ? '\u200A\u2060'
+    : '\u202F';
 
 // Dates are stored in UTC and shown in local time.
 String formatDate(DateTime d) => dateFormat.format(d.toLocal());
@@ -50,7 +58,8 @@ String formatShortDay(DateTime d) {
 }
 
 /// Milliseconds as "4.25 s".
-String formatSeconds(num ms) => '${(ms / 1000).toStringAsFixed(2)} s';
+String formatSeconds(num ms) =>
+    '${(ms / 1000).toStringAsFixed(2)}${unitSpace}s';
 
 /// A longer time, as "42 s", "3:12 min" or "1:03:12 h".
 String formatDuration(num ms) {
@@ -59,20 +68,31 @@ String formatDuration(num ms) {
   final seconds = time.inSeconds % 60;
   final minutes = time.inMinutes % 60;
   if (time.inHours > 0) {
-    return '${time.inHours}:${two(minutes)}:${two(seconds)} h';
+    return '${time.inHours}:${two(minutes)}:${two(seconds)}${unitSpace}h';
   }
-  return minutes > 0 ? '$minutes:${two(seconds)} min' : '$seconds s';
+  return minutes > 0
+      ? '$minutes:${two(seconds)}${unitSpace}min'
+      : '$seconds${unitSpace}s';
 }
 
 /// Milliliters as "0.50 L".
 String formatLiters(num ml, {int decimals = 2}) =>
-    '${(ml / 1000).toStringAsFixed(decimals)} L';
+    '${(ml / 1000).toStringAsFixed(decimals)}${unitSpace}L';
 
-/// For sentences: [text] with every number on one line with its unit, so
-/// "0.5 L" never breaks before the "L".
+/// Liters per second as "0.52 L/s".
+String formatFlow(num litersPerSecond, {int decimals = 2}) =>
+    '${litersPerSecond.toStringAsFixed(decimals)}${unitSpace}L/s';
+
+/// "20 %"
+String formatPercent(num percent, {int decimals = 0}) =>
+    '${percent.toStringAsFixed(decimals)}$unitSpace%';
+
+/// For sentences: [text] with a [unitSpace] before every unit, so "0.5 L" never
+/// breaks before the "L". "Uhr" is a word and keeps a space of full width.
 String keepUnits(String text) => text.replaceAllMapped(
-    RegExp(r'(\d) (?=(?:L|L/s|s|min|h|%|Uhr)(?![\w/]))'),
-    (match) => '${match[1]}\u00A0');
+    RegExp(r'(\d) (L/s|L|ml|ms|s|min|h|%|Uhr)(?![\w/])'),
+    (match) => '${match[1]}${match[2] == 'Uhr' ? '\u00A0' : unitSpace}'
+        '${match[2]}');
 
 /// The name of a beer size, e.g. "0.5 L" or "Kölsch".
 String formatSize(int ml) {

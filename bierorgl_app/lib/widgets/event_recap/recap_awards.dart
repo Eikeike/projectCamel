@@ -122,8 +122,7 @@ String describeAward(RecapAward award) {
   final value = award.value;
 
   return switch (award.type) {
-    AwardType.fireHose =>
-      '$name mit ${value.toStringAsFixed(2)} L/s in der Spitze',
+    AwardType.fireHose => '$name mit ${formatFlow(value)} in der Spitze',
     AwardType.improvement =>
       '$name war ${_percent(value)} schneller als je zuvor: '
           '${formatSeconds(run.durationMS)} ($size)',
@@ -156,7 +155,8 @@ String _list(List<String> names) => names.length < 2
     ? names.join()
     : '${names.take(names.length - 1).join(', ')} und ${names.last}';
 
-String _percent(double value) => value < 1 ? 'knapp 1 %' : '${value.round()} %';
+String _percent(double value) =>
+    value < 1 ? 'knapp ${formatPercent(1)}' : formatPercent(value.round());
 
 double _averageMS(List<Session> runs) =>
     runs.fold(0, (sum, run) => sum + run.durationMS) / runs.length;

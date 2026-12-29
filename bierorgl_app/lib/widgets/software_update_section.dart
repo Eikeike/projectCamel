@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_blue_plus/flutter_blue_plus.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:project_camel/core/formatters.dart';
 import '../services/trichter_firmware_update.dart';
 import '../services/trichter_connection_service.dart';
 import '../theme/success_colors.dart';
@@ -268,7 +269,9 @@ class _FirmwareUpdateSectionState extends ConsumerState<FirmwareUpdateSection> {
                           Padding(
                             padding: const EdgeInsets.only(top: 4),
                             child: Text(
-                              '${(firmwareState.updateProgress! * 100).toStringAsFixed(1)}%',
+                              formatPercent(
+                                  firmwareState.updateProgress! * 100,
+                                  decimals: 1),
                               style: Theme.of(context)
                                   .textTheme
                                   .bodySmall

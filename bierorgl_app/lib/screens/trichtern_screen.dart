@@ -4,6 +4,7 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:project_camel/core/environment.dart';
+import 'package:project_camel/core/formatters.dart';
 import 'package:project_camel/models/session.dart';
 import 'package:project_camel/providers.dart';
 import 'package:project_camel/widgets/feedback.dart';
@@ -144,7 +145,7 @@ class _TrichternScreenState extends ConsumerState<TrichternScreen> {
                       style: TextStyle(color: colorScheme.onError),
                     ),
                     Text(
-                      '• Fülle exakt 500ml in die Bierorgl',
+                      '• Fülle exakt 500${unitSpace}ml in die Bierorgl',
                       softWrap: false, // Disables line breaking
                       overflow: TextOverflow.visible,
                       style: TextStyle(color: colorScheme.onError),
@@ -566,7 +567,7 @@ class _StatusCircle extends ConsumerWidget {
             ),
             if (isTransferringWithProgress)
               Text(
-                "${(progress * 100).toInt()}%",
+                formatPercent((progress * 100).toInt()),
                 style: theme.textTheme.titleMedium
                     ?.copyWith(color: color, fontWeight: FontWeight.bold),
               )
