@@ -21,6 +21,9 @@ class PodiumWidget<T> extends StatelessWidget {
   /// Function to get the user's profile picture from entry
   final AvatarKey? Function(T) getAvatar;
 
+  /// Null if there is nothing to open.
+  final void Function(T)? onTap;
+
   const PodiumWidget({
     super.key,
     required this.entries,
@@ -28,6 +31,7 @@ class PodiumWidget<T> extends StatelessWidget {
     required this.getValueText,
     required this.getSubtitle,
     required this.getAvatar,
+    this.onTap,
   });
 
   @override
@@ -53,6 +57,7 @@ class PodiumWidget<T> extends StatelessWidget {
                     getValueText: getValueText,
                     getSubtitle: getSubtitle,
                     getAvatar: getAvatar,
+                    onTap: onTap,
                   )
                 : const SizedBox(),
           ),
@@ -67,6 +72,7 @@ class PodiumWidget<T> extends StatelessWidget {
                     getValueText: getValueText,
                     getSubtitle: getSubtitle,
                     getAvatar: getAvatar,
+                    onTap: onTap,
                   )
                 : const SizedBox(),
           ),
@@ -81,6 +87,7 @@ class PodiumWidget<T> extends StatelessWidget {
                     getValueText: getValueText,
                     getSubtitle: getSubtitle,
                     getAvatar: getAvatar,
+                    onTap: onTap,
                   )
                 : const SizedBox(),
           ),
@@ -98,6 +105,7 @@ class _PodiumItemGeneric<T> extends StatelessWidget {
   final String Function(T) getValueText;
   final String Function(T) getSubtitle;
   final AvatarKey? Function(T) getAvatar;
+  final void Function(T)? onTap;
 
   const _PodiumItemGeneric({
     required this.entry,
@@ -107,6 +115,7 @@ class _PodiumItemGeneric<T> extends StatelessWidget {
     required this.getValueText,
     required this.getSubtitle,
     required this.getAvatar,
+    required this.onTap,
   });
 
   @override
@@ -137,8 +146,8 @@ class _PodiumItemGeneric<T> extends StatelessWidget {
       borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
     );
 
-    return Column(
-      mainAxisAlignment: MainAxisAlignment.end,
+    final step = Column(
+      mainAxisSize: MainAxisSize.min,
       children: [
         Stack(
           clipBehavior: Clip.none,
@@ -240,6 +249,30 @@ class _PodiumItemGeneric<T> extends StatelessWidget {
         ),
       ],
     );
+    final onTap = this.onTap;
+    if (onTap == null) return step;
+
+    // One button for all of it, to tap and for screen readers.
+    return MergeSemantics(
+      child: Semantics(
+        button: true,
+        child: Stack(
+          children: [
+            step,
+            // On top, else the block would hide the tap effect.
+            Positioned.fill(
+              child: Material(
+                type: MaterialType.transparency,
+                child: InkWell(
+                  customBorder: podiumShape,
+                  onTap: () => onTap(entry),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 }
 
@@ -248,10 +281,12 @@ class _PodiumItemGeneric<T> extends StatelessWidget {
 /// Session-specific podium (for Runs tab)
 class PodiumSession extends StatelessWidget {
   final List<Session> entries;
+  final void Function(Session run) onTap;
 
   const PodiumSession({
     super.key,
     required this.entries,
+    required this.onTap,
   });
 
   @override
@@ -262,6 +297,7 @@ class PodiumSession extends StatelessWidget {
       getValueText: (s) => formatSeconds(s.durationMS),
       getSubtitle: (s) => LeaderboardFormatter.formatRunsSubtitle(s),
       getAvatar: (s) => s.userAvatar,
+      onTap: onTap,
     );
   }
 }

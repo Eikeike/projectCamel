@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:project_camel/auth/auth_providers.dart';
 import 'package:project_camel/models/event.dart';
 import 'package:project_camel/models/event_recap.dart';
+import 'package:project_camel/models/session.dart';
 import 'package:project_camel/providers.dart';
 import 'package:project_camel/screens/event_edit_screen.dart';
 import 'package:project_camel/screens/new_session_screen.dart';
@@ -68,6 +69,11 @@ class EventDetailScreen extends ConsumerWidget {
   }
 }
 
+void _openRun(BuildContext context, Session run) => Navigator.push(
+      context,
+      MaterialPageRoute<void>(builder: (_) => SessionScreen(session: run)),
+    );
+
 class _EventDetails extends ConsumerWidget {
   const _EventDetails({required this.event});
 
@@ -97,7 +103,11 @@ class _EventDetails extends ConsumerWidget {
         ),
       if (recap != null && recap.runCount > 0) RecapNumbers(recap: recap),
       if (recap?.mainSizeML case final size?)
-        RecapPodium(runs: recap!.podium, sizeML: size, race: recap.race),
+        RecapPodium(
+          podiums: recap!.podiums,
+          mainSizeML: size,
+          onRunTap: (run) => _openRun(context, run),
+        ),
       if (recap != null && recap.awards.isNotEmpty)
         RecapAwards(awards: recap.awards, isMultiDay: recap.isMultiDay),
       if (recap != null && recap.hasTimeline) RecapTimeline(recap: recap),
@@ -182,12 +192,7 @@ class _EventRuns extends ConsumerWidget {
                   : SliverSessionList(
                       sessions: sessions,
                       showEvent: false,
-                      onSessionTap: (session) => Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (_) => SessionScreen(session: session),
-                        ),
-                      ),
+                      onSessionTap: (session) => _openRun(context, session),
                     ),
             ),
       ],

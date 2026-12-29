@@ -126,7 +126,7 @@ void main() {
       expect((recap.runCount, recap.personCount, recap.totalVolumeML),
           (0, 0, 0));
       expect(recap.mainSizeML, isNull);
-      expect(recap.podium, isEmpty);
+      expect(recap.podiums, isEmpty);
       expect(recap.awards, isEmpty);
       expect(recap.days, isEmpty);
       expect(recap.strongestDay, isNull);
@@ -136,7 +136,7 @@ void main() {
       final recap = recapOf([run('a', 4000)]);
       expect((recap.runCount, recap.personCount, recap.totalVolumeML),
           (1, 1, 500));
-      expect(recap.podium.single.userID, 'a');
+      expect(recap.mainPodium!.runs.single.userID, 'a');
       expect(recap.awards, isEmpty);
     });
 
@@ -145,12 +145,12 @@ void main() {
       expect((recap.runCount, recap.personCount, recap.totalVolumeML),
           (3, 1, 1500));
       expect(recap.totalDurationMS, 6500);
-      expect(recap.podium.map((r) => r.userID), ['a']);
+      expect(recap.mainPodium!.runs.map((r) => r.userID), ['a']);
       expect(recap.days.single.runCount, 3);
 
       final onlyDeleted = recapOf([for (var i = 0; i < 6; i++) run(null, 900)]);
       expect(onlyDeleted.mainSizeML, isNull);
-      expect(onlyDeleted.podium, isEmpty);
+      expect(onlyDeleted.podiums, isEmpty);
       expect(onlyDeleted.awards, isEmpty);
     });
   });
@@ -181,14 +181,31 @@ void main() {
         run('e', 1000, size: 330), // other size
         run('f', 0), // no time
       ]);
-      expect(recap.podium.map((r) => (r.userID, r.durationMS)),
+      expect(recap.mainPodium!.runs.map((r) => (r.userID, r.durationMS)),
           [('b', 2000), ('a', 3000), ('d', 4000)]);
+    });
+
+    test('there is one for every size, smallest first', () {
+      final recap = recapOf([
+        run('a', 5000), run('b', 4000),
+        run('a', 2000, size: 330, values: '[1000,2000]'),
+        run('b', 3000, size: 330, values: '[1000,3000]'),
+        run('c', 9000, size: 750),
+        run('d', 0, size: 200), // no time
+        run(null, 900, size: 400), // nobody to put on it
+      ]);
+      expect([
+        for (final podium in recap.podiums)
+          (podium.sizeML, podium.runs.map((r) => r.userID).join())
+      ], [(330, 'ab'), (500, 'ba'), (750, 'c')]);
+      expect(recap.podiums.map((p) => p.race.length), [2, 0, 0]);
+      expect(recap.mainPodium!.sizeML, 500);
     });
 
     test('same time: the earlier run wins', () {
       final recap =
           recapOf([run('late', 3000, minute: 9), run('early', 3000, minute: 1)]);
-      expect(recap.podium.map((r) => r.userID), ['early', 'late']);
+      expect(recap.mainPodium!.runs.map((r) => r.userID), ['early', 'late']);
     });
 
     test('only runs with a measurement race, and never alone', () {
@@ -196,14 +213,15 @@ void main() {
       final b = run('b', 2000, values: '[1000,2000]');
       for (final broken in [null, '', '[]', 'x', '{"a":1}', '["1"]', '[1,']) {
         final c = run('c', 3000, values: broken);
-        expect(recapOf([a, b, c]).race.map((r) => r.run.userID), ['a', 'b'],
+        SizePodium podium(List<Session> runs) => recapOf(runs).mainPodium!;
+        expect(podium([a, b, c]).race.map((r) => r.run.userID), ['a', 'b'],
             reason: '$broken');
-        expect(recapOf([a, c]).race, isEmpty, reason: '$broken');
+        expect(podium([a, c]).race, isEmpty, reason: '$broken');
         // The place is the one on the podium, also with a gap before it.
         final d = run('d', 1500, values: broken);
-        expect(recapOf([a, b, d]).race.map((r) => r.place), [1, 3],
+        expect(podium([a, b, d]).race.map((r) => r.place), [1, 3],
             reason: '$broken');
-        expect(recapOf([a, c]).podium, hasLength(2), reason: '$broken');
+        expect(podium([a, c]).runs, hasLength(2), reason: '$broken');
       }
     });
   });

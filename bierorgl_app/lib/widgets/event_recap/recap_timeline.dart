@@ -4,6 +4,7 @@ import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 import 'package:project_camel/core/formatters.dart';
 import 'package:project_camel/models/event_recap.dart';
+import 'package:project_camel/widgets/event_recap/chip_row.dart';
 import 'package:project_camel/widgets/section.dart';
 
 /// When the runs were. An event of several days starts with one bar per day
@@ -35,16 +36,14 @@ class _RecapTimelineState extends State<RecapTimeline> {
         const SectionTitle('Zeitverlauf'),
         const SizedBox(height: 12),
         if (recap.isMultiDay) ...[
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              children: [
-                _chip('Gesamt', null, isSelected: day == null),
-                for (final other in recap.days)
-                  _chip(formatShortDay(other.date), other.date,
-                      isSelected: other == day),
-              ],
-            ),
+          ChipRow<DateTime?>(
+            options: [
+              (value: null, label: 'Gesamt'),
+              for (final other in recap.days)
+                (value: other.date, label: formatShortDay(other.date)),
+            ],
+            selected: day?.date,
+            onSelected: (date) => setState(() => _date = date),
           ),
           const SizedBox(height: 8),
         ],
@@ -55,17 +54,6 @@ class _RecapTimelineState extends State<RecapTimeline> {
       ],
     );
   }
-
-  Widget _chip(String label, DateTime? date, {required bool isSelected}) =>
-      Padding(
-        padding: const EdgeInsets.only(right: 8),
-        child: ChoiceChip(
-          label: Text(label),
-          selected: isSelected,
-          showCheckmark: false,
-          onSelected: (_) => setState(() => _date = date),
-        ),
-      );
 
   Widget _allDays(EventRecap recap) {
     final strongest = recap.strongestDay!.date;

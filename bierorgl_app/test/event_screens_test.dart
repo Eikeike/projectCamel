@@ -431,6 +431,15 @@ void main() {
         find.descendant(
             of: find.byType(section), matching: find.text(keepUnits(text)));
 
+    /// The label of the selected chip, with a normal space.
+    String chosenSize(WidgetTester tester) => tester
+        .widgetList<ChoiceChip>(find.descendant(
+            of: find.byType(RecapPodium), matching: find.byType(ChoiceChip)))
+        .where((chip) => chip.selected)
+        .map((chip) => (chip.label as Text).data!)
+        .single
+        .replaceAll(unitSpace, ' ');
+
     testWidgets('of a finished event', (tester) async {
       await _openApp(tester, events: [
         _kirmes
@@ -450,7 +459,9 @@ void main() {
       expect(find.textContaining(keepUnits('2.8 L in 24 s reiner Trichterzeit')),
           findsOneWidget);
 
-      expect(find.text(keepUnits('Podium (0.5 L)')), findsOneWidget);
+      // Two sizes: the one drunk most often is chosen.
+      expect(find.text('Podium'), findsOneWidget);
+      expect(chosenSize(tester), '0.5 L');
       final podium = tester.widget<PodiumSession>(find.byType(PodiumSession));
       expect(podium.entries.map((r) => r.userID), ['u2', 'u1', 'u3']);
 
@@ -463,6 +474,91 @@ void main() {
           find.text(keepUnits('Neue persönliche Bestzeit (0.5 L): '
               '3.50 s, vorher 3.90 s')),
           findsOneWidget);
+    });
+
+    testWidgets('has a podium and a race for every size', (tester) async {
+      await _openApp(tester, events: [
+        _kirmes
+      ], runs: [
+        _run('u1', 3000), _run('u2', 4000), _run('u3', 5000),
+        _run('u4', 2000, size: 330, values: '[1000,2000]'),
+        _run('u2', 2500, size: 330, values: '[1000,2500]'),
+        _run('u5', 1500, size: 200),
+      ]);
+      await _tap(tester, find.text('Kirmes'));
+      List<String?> podium() => [
+            for (final run in tester
+                .widget<PodiumSession>(find.byType(PodiumSession))
+                .entries)
+              run.userID
+          ];
+      Finder chip(String label) =>
+          find.widgetWithText(ChoiceChip, keepUnits(label));
+
+      expect(podium(), ['u1', 'u2', 'u3']);
+      expect(find.byType(RecapRace), findsNothing);
+
+      await _tap(tester, chip('0.33 L'));
+      expect(chosenSize(tester), '0.33 L');
+      expect(podium(), ['u4', 'u2']);
+      expect(find.byType(RecapRace), findsOneWidget);
+
+      await _tap(tester, chip('Kölsch'));
+      expect(podium(), ['u5']);
+      expect(find.byType(RecapRace), findsNothing);
+      // The rest of the page still goes by the main size.
+      expect(find.text(keepUnits('Platz 1 von 3 (0.5 L)')), findsOneWidget);
+    });
+
+    testWidgets('names the size if there is only one', (tester) async {
+      await _openApp(tester, events: [_kirmes], runs: [_run('u1', 3000)]);
+      await _tap(tester, find.text('Kirmes'));
+      expect(find.text(keepUnits('Podium (0.5 L)')), findsOneWidget);
+      expect(find.byType(ChoiceChip), findsNothing);
+    });
+
+    testWidgets('opens a run from the podium', (tester) async {
+      // The forms ask for the current position; location services are off.
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          const MethodChannel('flutter.baseflow.com/geolocator'),
+          (call) async => false);
+      final runs = [_run('u1', 3000), _run('u2', 4000), _run('u3', 5000)];
+      await _openApp(tester, events: [_kirmes], runs: runs);
+      await _tap(tester, find.text('Kirmes'));
+      // The wide test font doesn't fit the run's screen at phone width.
+      tester.view.physicalSize = const Size(1000, 1600);
+      await tester.pumpAndSettle();
+
+      // Anywhere on a step: the name, and the block below.
+      for (final (target, run) in [
+        (inside(PodiumSession, 'name-u2'), runs[1]),
+        (
+          find.descendant(
+              of: find.byType(PodiumSession),
+              matching: find.byIcon(Icons.emoji_events_outlined)),
+          runs[0]
+        ),
+      ]) {
+        // The tap effect lies on top of what is tapped.
+        await tester.tapAt(tester.getCenter(target));
+        await tester.pumpAndSettle();
+        expect(
+            tester.widget<SessionScreen>(find.byType(SessionScreen)).session!.id,
+            run.id);
+        await tester.pageBack();
+        await tester.pumpAndSettle();
+      }
+    });
+
+    testWidgets('a podium step is one button for screen readers',
+        (tester) async {
+      final semantics = tester.ensureSemantics();
+      await _openApp(tester, events: [_kirmes], runs: [_run('u2', 4000)]);
+      await _tap(tester, find.text('Kirmes'));
+      final step = tester.getSemantics(inside(PodiumSession, 'name-u2'));
+      expect(step.label, contains(formatSeconds(4000)));
+      expect(step, isSemantics(isButton: true, hasTapAction: true));
+      semantics.dispose();
     });
 
     testWidgets('of several days, without an own run', (tester) async {
