@@ -42,6 +42,9 @@ dependencies:
 
   url_launcher: ^6.3.0
 
+  # Nur für das Zelt, das fehlt in Icons (EventIcon)
+  material_symbols_icons: ^4.2960.0
+
   geolocator: ^14.0.2
 
   fl_chart: ^0.68.0
@@ -60,6 +63,9 @@ dependencies:
   app_links: ^7.2.2
   qr_flutter: ^4.1.0
 
+  # Event-Plakat als Bild teilen
+  share_plus: ^13.3.1
+
 dev_dependencies:
   flutter_test:
     sdk: flutter
@@ -75,6 +81,11 @@ flutter:
     # API keys (secrets.json is gitignored; the example keeps the folder
     # non-empty so builds without it still work). See README.
     - config/
+  fonts:
+    # Only for the event poster. License: assets/fonts/Anton-OFL.txt
+    - family: Anton
+      fonts:
+        - asset: assets/fonts/Anton-Regular.ttf
 
 flutter_launcher_icons:
   android: true

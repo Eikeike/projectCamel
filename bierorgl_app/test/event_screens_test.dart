@@ -12,6 +12,7 @@ import 'package:project_camel/auth/auth_providers.dart';
 import 'package:project_camel/core/formatters.dart';
 import 'package:project_camel/main.dart';
 import 'package:project_camel/models/event.dart';
+import 'package:project_camel/models/event_icon.dart';
 import 'package:project_camel/models/event_recap.dart';
 import 'package:project_camel/models/group.dart';
 import 'package:project_camel/models/session.dart';
@@ -31,6 +32,10 @@ import 'package:project_camel/services/trichter_data_handler.dart';
 import 'package:project_camel/services/trichter_scanner_service.dart';
 import 'package:project_camel/theme/success_colors.dart';
 import 'package:project_camel/theme/theme_provider.dart';
+import 'package:project_camel/widgets/event_avatar.dart';
+import 'package:project_camel/widgets/event_icon_picker.dart';
+import 'package:project_camel/widgets/event_poster.dart';
+import 'package:project_camel/widgets/event_recap/funnel_painter.dart';
 import 'package:project_camel/widgets/event_recap/own_recap_card.dart';
 import 'package:project_camel/widgets/event_recap/recap_awards.dart';
 import 'package:project_camel/widgets/event_recap/recap_numbers.dart';
@@ -39,6 +44,9 @@ import 'package:project_camel/widgets/event_recap/recap_race.dart';
 import 'package:project_camel/widgets/event_recap/recap_timeline.dart';
 import 'package:project_camel/widgets/leaderboard/podium_widget.dart';
 import 'package:project_camel/widgets/selection_list.dart';
+import 'package:project_camel/widgets/session_list_tile.dart';
+import 'package:project_camel/widgets/user_avatar.dart';
+import 'package:share_plus/share_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'sync_service_test.dart' show localSession;
@@ -183,6 +191,19 @@ class _FakeData extends TrichterDataHandler {
   TrichterDataState build() => TrichterDataState();
 }
 
+/// Keeps what would be shared.
+class _Share implements SharePlus {
+  final shared = <ShareParams>[];
+  bool isBroken = false;
+
+  @override
+  Future<ShareResult> share(ShareParams params) async {
+    if (isBroken) throw PlatformException(code: 'broken');
+    shared.add(params);
+    return const ShareResult('', ShareResultStatus.success);
+  }
+}
+
 /// The pixels of the screen from the top down to [height].
 Future<Uint8List> _pixelsAbove(WidgetTester tester, double height) async {
   final screen = tester
@@ -206,6 +227,7 @@ Future<_Events> _openApp(
   bool isAdmin = false,
   List<AppGroup> groups = const [],
   int pending = 0,
+  SharePlus? share,
   ThemeMode mode = ThemeMode.light,
   String tab = 'Events',
 }) async {
@@ -234,6 +256,7 @@ Future<_Events> _openApp(
         appLinksProvider.overrideWithValue(const Stream.empty()),
         databaseHelperProvider.overrideWithValue(_Database(pending)),
         leaderboardUsersProvider.overrideWith((ref) => Stream.value([])),
+        if (share != null) shareProvider.overrideWithValue(share),
         userByIdProvider.overrideWith(
             (ref, id) => Stream.value(User(id: id, username: 'tim'))),
         sessionRepositoryProvider.overrideWithValue(
@@ -253,6 +276,8 @@ Future<_Events> _openApp(
 }
 
 Future<void> _tap(WidgetTester tester, Finder finder) async {
+  // After entering text, the form first scrolls to the cursor.
+  await tester.pumpAndSettle();
   await tester.ensureVisible(finder);
   await tester.pumpAndSettle();
   await tester.tap(finder);
@@ -343,6 +368,132 @@ void main() {
         expect(await _pixelsAbove(tester, barHeight), before);
       });
     }
+  });
+
+  group('icons', () {
+    final now = DateTime.now();
+    final active = Event(
+        id: 'now', name: 'Läuft', icon: EventIcon.camping, dateFrom: now);
+    final over = Event(
+        id: 'over', name: 'Vorbei', dateFrom: DateTime(2026, 1, 1));
+
+    for (final (mode, colors) in [
+      (ThemeMode.light, SuccessColors.light),
+      (ThemeMode.dark, SuccessColors.dark),
+    ]) {
+      testWidgets('an active event has a green ring ($mode)', (tester) async {
+        await _openApp(tester, events: [active, over], mode: mode);
+        Finder avatar(String name) => find.descendant(
+            of: find.widgetWithText(ListTile, name),
+            matching: find.byType(EventAvatar));
+        BoxBorder? ring(String name) => (tester
+                .widget<DecoratedBox>(find
+                    .descendant(
+                        of: avatar(name), matching: find.byType(DecoratedBox))
+                    .first)
+                .decoration as BoxDecoration)
+            .border;
+
+        expect(ring('Läuft'), Border.all(color: colors.success, width: 3));
+        expect(ring('Vorbei'), isNull);
+        expect(tester.getSize(avatar('Läuft')), const Size.square(40));
+        expect(tester.getSize(avatar('Vorbei')), const Size.square(40));
+        expect(tester.getTopLeft(avatar('Läuft')).dx,
+            tester.getTopLeft(avatar('Vorbei')).dx);
+        expect(
+            find.descendant(
+                of: avatar('Läuft'),
+                matching: find.byIcon(EventIcon.camping.data)),
+            findsOneWidget);
+
+        // Not only the color says it.
+        final semantics = tester.ensureSemantics();
+        expect(find.bySemanticsLabel(RegExp('aktiv[^]*Läuft')), findsOneWidget);
+        expect(find.bySemanticsLabel(RegExp('aktiv')), findsOneWidget);
+        semantics.dispose();
+      });
+    }
+
+    testWidgets('are where the avatar of a run is, in the same size',
+        (tester) async {
+      await _openApp(tester, events: [over], runs: [_run('u1', 3500)]);
+
+      // Relative to the row it is in.
+      (Rect, double) place(Type tile, Type avatar, String title) {
+        final row = tester.getRect(find.byType(tile));
+        final circle = tester.getRect(find.descendant(
+            of: find.byType(tile), matching: find.byType(avatar)));
+        final text = tester.getRect(find.descendant(
+            of: find.byType(tile), matching: find.text(title)));
+        expect(circle.center.dy, closeTo(row.center.dy, 0.5));
+        return (
+          Rect.fromLTWH(circle.left - row.left, 0, circle.width, circle.height),
+          text.left - circle.right,
+        );
+      }
+
+      final event = place(ListTile, EventAvatar, 'Vorbei');
+      await _tap(tester, find.text('Vorbei'));
+      await tester.scrollUntilVisible(find.byType(SessionListTile), 200,
+          scrollable: find.byType(Scrollable).first);
+      await tester.pumpAndSettle(); // the end of the list is stretched
+      expect(event, place(SessionListTile, UserAvatar, 'Lauf'));
+    });
+
+    testWidgets('are chosen in the form, at first a beer', (tester) async {
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          const MethodChannel('flutter.baseflow.com/geolocator'),
+          (call) async => false);
+      EventIcon selected() => tester
+          .widget<EventIconPicker>(find.byType(EventIconPicker))
+          .selected;
+      final repo = await _openApp(tester, events: []);
+      await _tap(tester, find.byType(FloatingActionButton));
+      expect(selected(), EventIcon.bar);
+      for (final icon in EventIcon.values) {
+        expect(find.text(icon.label), findsOneWidget);
+      }
+      // Four in a row.
+      double top(EventIcon icon) => tester.getTopLeft(find.byIcon(icon.data)).dy;
+      expect(top(EventIcon.music), top(EventIcon.bar));
+      expect(top(EventIcon.bbq), greaterThan(top(EventIcon.bar)));
+
+      await tester.enterText(_nameField, 'Hurricane');
+      await _tap(tester, find.text('Festival & Konzert'));
+      expect(selected(), EventIcon.music);
+      final semantics = tester.ensureSemantics();
+      expect(
+          tester.getSemantics(find.text('Festival & Konzert')),
+          isSemantics(isSelected: true, isButton: true));
+      expect(tester.getSemantics(find.text('Kneipe')),
+          isSemantics(isSelected: false, isButton: true));
+      semantics.dispose();
+      await _tap(tester, find.text('Event erstellen'));
+      expect(repo.rows.values.single.icon, EventIcon.music);
+
+      // Editing starts with it, and can change it.
+      await _tap(tester, find.text('Hurricane'));
+      await _tap(tester, _pencil);
+      expect(selected(), EventIcon.music);
+      await _tap(tester, find.text('Camping'));
+      await _tap(tester, find.text('Speichern'));
+      expect(repo.rows.values.single.icon, EventIcon.camping);
+    });
+
+    testWidgets('have room for large text', (tester) async {
+      tester.view.physicalSize = const Size(320, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(MaterialApp(
+        home: MediaQuery(
+          data: const MediaQueryData(textScaler: TextScaler.linear(2)),
+          child: Scaffold(
+            body: EventIconPicker(selected: EventIcon.bar, onChanged: (_) {}),
+          ),
+        ),
+      ));
+      expect(find.byIcon(EventIcon.camping.data), findsOneWidget);
+    });
   });
 
   group('details', () {
@@ -476,7 +627,8 @@ void main() {
           findsOneWidget);
     });
 
-    testWidgets('has a podium and a race for every size', (tester) async {
+    testWidgets('has a podium and a race for every standard size',
+        (tester) async {
       await _openApp(tester, events: [
         _kirmes
       ], runs: [
@@ -484,6 +636,8 @@ void main() {
         _run('u4', 2000, size: 330, values: '[1000,2000]'),
         _run('u2', 2500, size: 330, values: '[1000,2500]'),
         _run('u5', 1500, size: 200),
+        // Both would be called "0.25 L".
+        _run('u6', 1400, size: 250), _run('u7', 1300, size: 251),
       ]);
       await _tap(tester, find.text('Kirmes'));
       List<String?> podium() => [
@@ -495,6 +649,7 @@ void main() {
       Finder chip(String label) =>
           find.widgetWithText(ChoiceChip, keepUnits(label));
 
+      expect(find.byType(ChoiceChip), findsNWidgets(3));
       expect(podium(), ['u1', 'u2', 'u3']);
       expect(find.byType(RecapRace), findsNothing);
 
@@ -609,14 +764,9 @@ void main() {
           longitude: 10,
         ),
       ]);
-      // Only the running one has a green dot.
-      final dots = tester
-          .widgetList<Container>(find.descendant(
-              of: find.byType(ListView), matching: find.byType(Container)))
-          .map((c) => c.decoration)
-          .whereType<BoxDecoration>()
-          .where((d) => d.color == SuccessColors.light.success);
-      expect(dots, hasLength(1));
+      // Only the running one is marked as active.
+      final avatars = tester.widgetList<EventAvatar>(find.byType(EventAvatar));
+      expect(avatars.where((avatar) => avatar.isActive), hasLength(1));
 
       await _tap(tester, find.text('Läuft'));
       expect(find.text('Zwischenstand'), findsOneWidget);
@@ -635,7 +785,7 @@ void main() {
       final runs = [
         _run('u1', 3000, values: '[1000,2000,3000]'),
         _run('u2', 4000, values: '[2000,4000]'),
-        _run('u3', 5000), // no measurement, no glass
+        _run('u3', 5000), // no measurement, no funnel
       ];
       final start = find.text('Rennen starten');
       final again = find.text('Nochmal ansehen');
@@ -680,7 +830,35 @@ void main() {
         }
       });
 
-      testWidgets('has every glass below its podium step', (tester) async {
+      testWidgets('empties every funnel along its measurement',
+          (tester) async {
+        await open(tester, runs);
+        // From left to right: second, first.
+        List<double> drunk() => [
+              for (final paint in tester.widgetList<CustomPaint>(
+                  find.descendant(
+                      of: find.byType(RecapRace),
+                      matching: find.byType(CustomPaint))))
+                if (paint.painter case final FunnelPainter funnel)
+                  funnel.drunk,
+            ];
+        expect(drunk(), [0, 0]);
+
+        await tester.ensureVisible(start);
+        await tester.pump();
+        await tester.tap(start);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 1500));
+        expect(drunk(), [moreOrLessEquals(0.375), moreOrLessEquals(0.5)]);
+
+        await tester.pump(const Duration(milliseconds: 1500));
+        expect(drunk(), [moreOrLessEquals(0.75), 1]);
+
+        await tester.pumpAndSettle();
+        expect(drunk(), [1, 1]);
+      });
+
+      testWidgets('has every funnel below its podium step', (tester) async {
         for (final missing in [null, 'u1', 'u2', 'u3']) {
           await open(tester, [
             for (final (i, id) in ['u1', 'u2', 'u3'].indexed)
@@ -688,12 +866,12 @@ void main() {
                   values: id == missing ? null : '[1000,2000]'),
           ]);
           for (final id in ['u1', 'u2', 'u3']) {
-            final glass = inside(RecapRace, 'name-$id');
+            final name = inside(RecapRace, 'name-$id');
             if (id == missing) {
-              expect(glass, findsNothing);
+              expect(name, findsNothing);
               continue;
             }
-            expect(tester.getCenter(glass).dx,
+            expect(tester.getCenter(name).dx,
                 tester.getCenter(inside(PodiumSession, 'name-$id')).dx,
                 reason: '$id without $missing');
           }
@@ -907,6 +1085,97 @@ void main() {
     });
   });
 
+  group('poster', () {
+    final openPoster = find.byTooltip('Als Bild teilen');
+    final shareButton = find.widgetWithText(FilledButton, 'Teilen');
+
+    /// Making an image needs real time.
+    Future<void> tapShare(WidgetTester tester) async {
+      await tester.runAsync(() async {
+        await tester.tap(shareButton);
+        for (var i = 0; i < 100; i++) {
+          await tester.pump();
+          if (tester.widget<FilledButton>(shareButton).enabled) break;
+          await Future<void>.delayed(const Duration(milliseconds: 20));
+        }
+      });
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('is shared as an image for a story', (tester) async {
+      final share = _Share();
+      await _openApp(tester,
+          events: [_kirmes], runs: [_run('u1', 3500)], share: share);
+      await _tap(tester, find.text('Kirmes'));
+      await _tap(tester, openPoster);
+      expect(find.byType(EventPoster), findsOneWidget);
+
+      await tapShare(tester);
+      final file = share.shared.single.files!.single;
+      expect(file.mimeType, 'image/png');
+      expect(share.shared.single.fileNameOverrides, ['event.png']);
+      await tester.runAsync(() async {
+        final image = await decodeImageFromList(await file.readAsBytes());
+        expect((image.width, image.height), (1080, 1920));
+        image.dispose();
+      });
+    });
+
+    testWidgets('only has the coordinates if they are switched on',
+        (tester) async {
+      await _openApp(tester, events: [_kirmes], runs: [_run('u1', 3500)]);
+      await _tap(tester, find.text('Kirmes'));
+      await _tap(tester, openPoster);
+      expect(find.textContaining('53.5'), findsNothing);
+      await _tap(tester, find.text('Koordinaten zeigen'));
+      expect(find.text('53.5000° N, 10.0000° E'), findsOneWidget);
+
+      // Off again the next time.
+      await _tap(tester, find.byType(BackButton));
+      await _tap(tester, openPoster);
+      expect(find.textContaining('53.5'), findsNothing);
+    });
+
+    testWidgets('has no switch without a place', (tester) async {
+      await _openApp(tester,
+          events: [const Event(id: 'e', name: 'WG')], runs: [_run('u1', 3500)]);
+      await _tap(tester, find.text('WG'));
+      await _tap(tester, openPoster);
+      expect(find.byType(EventPoster), findsOneWidget);
+      expect(find.byType(SwitchListTile), findsNothing);
+    });
+
+    testWidgets('is not offered without a podium', (tester) async {
+      await _openApp(tester,
+          events: [_kirmes], runs: [localSession('r', userID: null)]);
+      await _tap(tester, find.text('Kirmes'));
+      expect(find.byType(RecapNumbers), findsOneWidget);
+      expect(openPoster, findsNothing);
+    });
+
+    testWidgets('survives that the event is deleted', (tester) async {
+      final repo =
+          await _openApp(tester, events: [_kirmes], runs: [_run('u1', 3500)]);
+      await _tap(tester, find.text('Kirmes'));
+      await _tap(tester, openPoster);
+      repo.remove(_kirmes.id);
+      await tester.pumpAndSettle();
+      expect(find.text('Hier gibt es nichts zu teilen'), findsOneWidget);
+    });
+
+    testWidgets('says if sharing failed', (tester) async {
+      await _openApp(tester,
+          events: [_kirmes],
+          runs: [_run('u1', 3500)],
+          share: _Share()..isBroken = true);
+      await _tap(tester, find.text('Kirmes'));
+      await _tap(tester, openPoster);
+      await tapShare(tester);
+      expect(find.text('Teilen fehlgeschlagen'), findsOneWidget);
+      expect(tester.widget<FilledButton>(shareButton).enabled, isTrue);
+    });
+  });
+
   group('form', () {
     testWidgets('creates an event', (tester) async {
       // The form asks for the current position; location services are off.
@@ -921,6 +1190,9 @@ void main() {
       await _tap(tester, find.text('Event erstellen'));
       expect(find.text('Name fehlt!'), findsOneWidget);
       expect(repo.rows, isEmpty);
+      // The message is on top of the button.
+      await tester.pump(const Duration(seconds: 4));
+      await tester.pumpAndSettle();
 
       await tester.enterText(_nameField, 'Sommerfest');
       await _tap(tester, find.text('Event erstellen'));
@@ -1029,6 +1301,36 @@ void main() {
       expect(find.byType(EventDetailScreen), findsNothing);
       expect(find.text('Nix los hier'), findsOneWidget);
     });
+  });
+
+  testWidgets('the volume filter of the profile looks like the other chips',
+      (tester) async {
+    await _openApp(tester,
+        events: [_kirmes],
+        runs: [
+          _run('u1', 3000), _run('u1', 4000), _run('u1', 2000, size: 330),
+        ],
+        tab: 'Profil');
+    final chips = find.byType(ChoiceChip);
+    List<String> selected() => [
+          for (final chip in tester.widgetList<ChoiceChip>(chips))
+            if (chip.selected) (chip.label as Text).data!,
+        ];
+    /// The number of runs in the first card.
+    Finder count(String n) => find.text(n);
+
+    expect(chips, findsNWidgets(4));
+    expect(selected(), ['Alle']);
+    expect(count('3'), findsOneWidget);
+    for (final chip in tester.widgetList<ChoiceChip>(chips)) {
+      expect((chip.selectedColor, chip.labelStyle, chip.showCheckmark),
+          (null, null, false));
+    }
+
+    await _tap(tester, find.widgetWithText(ChoiceChip, keepUnits('0.5 L')));
+    expect(selected(), [keepUnits('0.5 L')]);
+    expect(count('2'), findsOneWidget);
+    expect(count('3'), findsNothing);
   });
 
   group('groups', () {

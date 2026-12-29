@@ -27,6 +27,11 @@ void main() {
     expect(formatDateRange(null, null), isNull);
   });
 
+  test('coordinates', () {
+    expect(formatCoordinates(53.55117, 9.9937), '53.5512° N, 9.9937° E');
+    expect(formatCoordinates(-33.5, -70), '33.5000° S, 70.0000° W');
+  });
+
   test('longer times and beer sizes', () {
     expect(formatDuration(41600), '42${unitSpace}s');
     expect(formatDuration(59900), '1:00${unitSpace}min');

@@ -39,9 +39,14 @@ class EventRecapService {
     final known = _known(all);
     final people = {for (final run in known) run.userID!};
     final mainSize = _mainSize(known);
+    // Odd sizes get no podium of their own: 250 and 251 ml would both be
+    // "0.25 L". Only if nobody drank a standard one, the main size is odd.
     final sizes = {
       for (final run in known)
-        if (_isTimed(run)) run.volumeML,
+        if (_isTimed(run) &&
+            (VolumeFilter.isStandardSize(run.volumeML) ||
+                run.volumeML == mainSize))
+          run.volumeML,
     }.toList()
       ..sort();
     final phase = phaseOf(event, lastRun: all.lastOrNull?.startedAt, now: now);
@@ -49,7 +54,7 @@ class EventRecapService {
     return EventRecap(
       phase: phase,
       runCount: all.length,
-      personCount: people.length,
+      participants: _participants(known),
       totalVolumeML: _volume(all),
       totalDurationMS: all.fold(0, (sum, run) => sum + run.durationMS),
       mainSizeML: mainSize,
@@ -215,6 +220,23 @@ class EventRecapService {
       runs: podium,
       race: race.length < 2 ? const [] : race,
     );
+  }
+
+  /// By volume, then by runs, then who started first.
+  static List<Participant> _participants(List<Session> runs) {
+    final byPerson = _groupBy(runs, (run) => run.userID!).values.toList()
+      ..sort((a, b) {
+        var order = _volume(b).compareTo(_volume(a));
+        if (order == 0) order = b.length.compareTo(a.length);
+        return order != 0 ? order : _byTime(a.first, b.first);
+      });
+    return [
+      for (final own in byPerson)
+        (
+          userID: own.first.userID!,
+          name: own.first.userDisplayName ?? 'Unbekannt',
+        ),
+    ];
   }
 
   static List<PersonalBest> _personalBests(

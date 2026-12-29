@@ -1,12 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:project_camel/core/formatters.dart';
 import 'package:project_camel/models/event.dart';
-import 'package:project_camel/theme/success_colors.dart';
+import 'package:project_camel/widgets/event_avatar.dart';
 
 class EventListTile extends StatelessWidget {
   final Event event;
 
-  /// Shows the green dot.
+  /// Shows a green ring around the icon.
   final bool isActive;
   final VoidCallback? onTap;
 
@@ -30,7 +30,9 @@ class EventListTile extends StatelessWidget {
       clipBehavior: Clip.antiAlias,
       child: ListTile(
         onTap: onTap,
-        leading: _ActiveIndicator(isActive: isActive),
+        // The avatar is where SessionListTile has it, in the same size.
+        leading: EventAvatar(icon: event.icon, radius: 20, isActive: isActive),
+        horizontalTitleGap: 12,
         title: Text(
           event.name,
           style: theme.textTheme.titleMedium?.copyWith(
@@ -69,25 +71,5 @@ class EventListTile extends StatelessWidget {
     if (from != null && to != null) return "${formatDate(from)} - ${formatDate(to)}";
     if (from != null) return "From ${formatDate(from)}";
     return "Until ${formatDate(to!)}";
-  }
-}
-
-class _ActiveIndicator extends StatelessWidget {
-  final bool isActive;
-
-  const _ActiveIndicator({required this.isActive});
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: 14,
-      height: 14,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        color: isActive
-            ? SuccessColors.of(context).success
-            : Theme.of(context).colorScheme.outline,
-      ),
-    );
   }
 }

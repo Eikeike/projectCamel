@@ -6,6 +6,8 @@ import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 import 'package:project_camel/core/constants.dart';
+import 'package:project_camel/models/event.dart';
+import 'package:project_camel/models/event_icon.dart';
 import 'package:project_camel/models/session.dart';
 import 'package:project_camel/models/leaderboard.dart';
 import 'package:project_camel/models/user.dart';
@@ -410,6 +412,28 @@ void main() {
       expect(api.calls, ['POST /api/guests/']);
       expect((await row('a'))!['syncStatus'], SyncStatus.pendingCreate.value);
     });
+  });
+
+  test('the icon of an event is synced by its name', () async {
+    Future<EventIcon> received(Map<String, dynamic> data) async {
+      await events.upsertFromServer({'id': 'e', 'name': 'Fest', ...data});
+      return (await events.getEventById('e'))!.icon;
+    }
+
+    expect(await received({'icon': 'camping'}), EventIcon.camping);
+    expect(await received({'icon': 'submarine'}), EventIcon.bar);
+    expect(await received({'icon': null}), EventIcon.bar);
+    expect(await received({}), EventIcon.bar); // from before there were icons
+
+    // The names are on the server and in other people's apps.
+    expect(EventIcon.values.map((icon) => icon.name), [
+      'bar', 'birthday', 'party', 'music', 'bbq', 'vacation', 'cabin',
+      'camping', //
+    ]);
+    const event = Event(id: 'e', name: 'Fest', icon: EventIcon.bbq);
+    expect(event.toServer()['icon'], 'bbq');
+    await events.saveEventForSync(event);
+    expect((await (await db.database).query('Event')).single['icon'], 'bbq');
   });
 
   test('lists leave out the measurement, editing such a run keeps it',

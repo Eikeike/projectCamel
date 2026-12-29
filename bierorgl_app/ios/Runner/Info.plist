@@ -53,6 +53,8 @@
 	<string>Location is used to save Trichter Location.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>Location is used to save Trichter Location.</string>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>Das Bild eines Events wird in deinen Fotos gespeichert.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Aus deinen Fotos kannst du ein Profilbild auswählen.</string>
 	<key>UIApplicationSceneManifest</key>

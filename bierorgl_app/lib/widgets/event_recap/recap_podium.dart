@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:project_camel/core/formatters.dart';
 import 'package:project_camel/models/event_recap.dart';
 import 'package:project_camel/models/session.dart';
-import 'package:project_camel/widgets/event_recap/chip_row.dart';
+import 'package:project_camel/widgets/chip_row.dart';
 import 'package:project_camel/widgets/event_recap/recap_race.dart';
 import 'package:project_camel/widgets/leaderboard/podium_widget.dart';
 import 'package:project_camel/widgets/section.dart';
