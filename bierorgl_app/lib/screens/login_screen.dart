@@ -3,9 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:project_camel/screens/password_reset_screen.dart';
 import 'package:project_camel/screens/register_screen.dart';
 
-import 'package:project_camel/auth/auth_providers.dart';
 import 'package:project_camel/services/invite_link.dart';
-import 'package:project_camel/widgets/feedback.dart';
 import 'package:project_camel/widgets/login_form.dart';
 import 'package:project_camel/widgets/unauthed/auth_header.dart';
 
@@ -15,18 +13,6 @@ class LoginScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final keyboardOpen = AuthHeader.isKeyboardOpen(context);
-
-    ref.listen<AuthState>(
-      authControllerProvider,
-      (previous, next) {
-        if (previous?.errorMessage != next.errorMessage &&
-            next.errorMessage != null) {
-          if (context.mounted) {
-            showSnack(context, next.errorMessage!);
-          }
-        }
-      },
-    );
 
     return Scaffold(
       resizeToAvoidBottomInset: true,

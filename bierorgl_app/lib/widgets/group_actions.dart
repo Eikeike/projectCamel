@@ -1,22 +1,15 @@
-import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:project_camel/core/error_text.dart';
 import 'package:project_camel/providers.dart';
 import 'package:project_camel/widgets/feedback.dart';
 
 /// Why something with a group didn't work, for the user.
 String groupErrorText(Object error) {
   if (kDebugMode) debugPrint('GROUPS: $error');
-  if (error is! DioException) return _failed;
-  return switch (error.response?.statusCode) {
-    null => 'Keine Verbindung. Bitte versuche es später noch einmal.',
-    429 => 'Zu viele Versuche. Warte eine Minute und versuche es noch einmal.',
-    _ => _failed,
-  };
+  return errorText(error);
 }
-
-const _failed = 'Das hat nicht geklappt. Bitte versuche es noch einmal.';
 
 /// Closes the screen of [context], unless something is open on top of it by
 /// now: a run can finish at any time, and its form must not be closed.

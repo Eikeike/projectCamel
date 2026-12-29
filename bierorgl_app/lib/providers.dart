@@ -17,6 +17,7 @@ import 'package:project_camel/repositories/event_repository.dart';
 import 'package:project_camel/repositories/group_repository.dart';
 import 'package:project_camel/repositories/sesion_repository.dart';
 import 'package:project_camel/repositories/user_repository.dart';
+import 'package:project_camel/services/account_service.dart';
 import 'package:project_camel/services/auto_sync_controller.dart';
 import 'package:project_camel/services/avatar_picker.dart';
 import 'package:project_camel/services/avatar_store.dart';
@@ -149,6 +150,13 @@ final userRepositoryProvider = Provider<UserRepository>((ref) {
 });
 
 /// --- Profile pictures ---
+
+final accountServiceProvider = Provider<AccountService>((ref) {
+  return AccountService(
+    api: ref.watch(authRepositoryProvider),
+    users: ref.watch(userRepositoryProvider),
+  );
+});
 
 final avatarPickerProvider = Provider<AvatarPicker>((ref) => AvatarPicker());
 

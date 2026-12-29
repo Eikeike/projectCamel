@@ -120,6 +120,16 @@ class UserRepository {
       ..add(DbTopic.sessions);
   }
 
+  /// Records a name the server has already accepted, see [setAvatarVersion].
+  Future<void> setUsername(String userID, String username) async {
+    final db = await _db.database;
+    await db.update('User', {'username': username},
+        where: 'userID = ?', whereArgs: [userID]);
+    _bus
+      ..add(DbTopic.users)
+      ..add(DbTopic.sessions);
+  }
+
   /// Applies a user from the sync feed.
   Future<void> upsertFromServer(Map<String, dynamic> data, {Batch? batch}) =>
       _db.write(

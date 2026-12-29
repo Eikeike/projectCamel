@@ -701,7 +701,8 @@ void main() {
     testWidgets('waits while the app starts', (tester) async {
       links.add(link);
       await openApp(tester,
-          auth: const AuthState(isLoading: true), settle: false);
+          auth: const AuthState(isStarting: true, isLoading: true),
+          settle: false);
       expect(find.byType(JoinScreen), findsNothing);
       login();
       await tester.pumpAndSettle();
